@@ -34,6 +34,19 @@ python -m pip install "mcp>=2.4,<3"
 }
 ~~~
 
+**使用安装包**　自 2026-12-19 之后构建的安装包自带 MCP，无须安装 Python 或上面的依赖。把 `command` 换成安装目录中 `launcher.exe` 的绝对路径（macOS 为 `launcher`），并从 `args` 中去掉 launcher.py 一项，其余参数不变。
+
+~~~json
+{
+  "mcpServers": {
+    "hoshinoweaver": {
+      "command": "D:\\HoshinoWeaver\\launcher.exe",
+      "args": ["mcp", "--allow-root", "D:\\照片\\night"]
+    }
+  }
+}
+~~~
+
 保存并重新连接后，先让助手执行 `list_workflows → get_workflow_schema → check_inputs → plan_run`。这一步检查读取和预演，暂不提交任务。
 
 先查 `list_workflows`，再向 `get_workflow_schema` 传入 `{"workflow":"aligned_stack","routes":{"align_mode":"bundle"},"include_advanced":true}`。检查文件列表与实际镜头参数后预演。长序列分段修复自动生效，既不需要开启 WCS，也不需要指定锚帧编号。下面的 FITS 示例演示另一条直接对齐路线。

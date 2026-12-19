@@ -106,7 +106,7 @@ python launcher.py jobs events JOB_ID --cursor 0 --limit 50 --allow-root /data/n
 
 ## 通过本机 MCP 调用
 
-在已有项目依赖的源码环境中可选安装 `python -m pip install "mcp>=2.4,<3"`。把客户端的 stdio 启动程序设为该环境的 Python，使用如下参数。无须开放网络端口。
+在已有项目依赖的源码环境中可选安装 `python -m pip install "mcp>=2.4,<3"`。把客户端的 stdio 启动程序设为该环境的 Python，使用如下参数。无须开放网络端口。安装包已自带该依赖，启动程序改用安装目录中的 launcher（Windows 为 launcher.exe），参数从 mcp 开始。
 
 ~~~json
 ["/opt/HoshinoWeaver/launcher.py", "mcp", "--allow-root", "/data/lights", "--allow-root", "/data/results"]

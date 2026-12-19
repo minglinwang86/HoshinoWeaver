@@ -277,6 +277,7 @@ def run_packaging(options: BuildOptions, backend: ModuleType) -> int:
         return 0
     if final.exists() and not options.overwrite and not options.dry_run:
         raise RuntimeError(f"Release directory exists: {final}; use --overwrite to replace it.")
+    ensure_mcp()
     started = time.monotonic()
     native = ensure_custom_ops(options.root, skip_build=options.no_build or options.dry_run,
                                allow_numpy_only=options.allow_numpy_only)
@@ -318,6 +319,37 @@ def run_packaging(options: BuildOptions, backend: ModuleType) -> int:
     size = sum(path.stat().st_size for path in final.rglob("*") if path.is_file())
     print(f"Release: {final}\nSize: {size / 1024**2:.1f} MiB\nTime: {time.monotonic() - started:.1f}s")
     return 0
+
+
+def ensure_mcp() -> None:
+    """Packages ship the MCP server, so a build without its SDK must not pass silently."""
+    if importlib.util.find_spec("mcp") is None:
+        raise RuntimeError("The mcp SDK is not installed; run python -m pip install -r requirements-dev.txt")
+
+
+def verify_mcp(command: list[str], probe: str, work: Path, env: dict[str, str]) -> None:
+    """Connect to the stdio server the way an AI client does and call one read-only tool."""
+    import asyncio
+
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    async def check() -> None:
+        server = StdioServerParameters(command=command[0], cwd=work, env=env,
+                                       args=[*command[1:], "--allow-root", str(work)])
+        async with stdio_client(server) as streams, ClientSession(*streams) as session:
+            await session.initialize()
+            tools = {tool.name for tool in (await session.list_tools()).tools}
+            if probe not in tools:
+                raise RuntimeError(f"tool {probe} is missing from {sorted(tools)}")
+            result = await session.call_tool(probe, {})
+            if result.is_error:
+                raise RuntimeError(f"tool {probe} failed: {result.content}")
+
+    try:
+        asyncio.run(asyncio.wait_for(check(), timeout=120))
+    except Exception as exc:
+        raise RuntimeError(f"Packaged MCP server failed: {exc!r}") from exc
 
 
 def verify_distribution(result: BuildResult, *, native: bool) -> None:
@@ -418,6 +450,7 @@ def verify_distribution(result: BuildResult, *, native: bool) -> None:
             raise RuntimeError(f"Packaged background worker failed: {status}")
         np.testing.assert_array_equal(cv2.imread(str(detached), cv2.IMREAD_UNCHANGED),
                                       np.maximum.reduce(frames))
+        verify_mcp([str(cli), "mcp"], "diagnose", work, env)
         startup = None
         if os.name == "nt":
             startup = subprocess.STARTUPINFO()

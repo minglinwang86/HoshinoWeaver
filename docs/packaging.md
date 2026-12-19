@@ -72,6 +72,11 @@ PyInstaller 在 EXE/COLLECT 阶段压缩；Nuitka 在组装后使用 `--best --l
 与其 UPX 插件的压缩设置对齐，UPX 缺失或拒绝某文件时记录警告。
 UPX 默认关闭，压缩收益和启动开销需实测。
 
+## MCP 依赖
+
+源码用户可以不装 `mcp`，发行包则必须包含它，因为安装包用户无法自行补装。`requirements-dev.txt`
+已列出兼容版本。打包环境缺少该库时，两种后端都会在编译前报错。
+
 ## 模块排除
 
 对于Nuitka，NumPy、SciPy、Astropy、tifffile、Pillow 的 Python 模块及 `ui.resource` 使用`--noinclude-custom-mode=<package>:bytecode` 收集。仍跟踪导入并收集 DLL/数据，现有 `.pyd` 直接收集；`hoshicore` 和其余 UI 代码继续编译。这减少科学库包装层生成的 C 文件及 MSVC 内存压力。
@@ -118,6 +123,7 @@ ZIP 为 `HoshinoWeaver_<平台>_<VERSION>.zip`。macOS 的平台名包含架构�
 
 - CLI：检查 `--help`、内置 DAG `--inspect`、`_C`（native 包）及 pyexiv2 能力报告。
 - 图像处理：真实叠加三张 uint16 PNG，逐像素比较最大值结果，覆盖 EXIF 读写路径。
+- MCP：用真实客户端连接打包后的 `launcher mcp`，列出工具并调用只读的 `diagnose`。
 - GUI：使用 Qt offscreen，等待启动能力日志（最长 90 秒），再检查 8 秒存活并关闭；Windows 用户配置隔离到临时目录，检查后移除新增 GUI 日志。
 
 发布前仍需在真实显示器上检查主窗口、默认参数面板、图标和字体。

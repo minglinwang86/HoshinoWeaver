@@ -144,3 +144,25 @@ async def test_single_image_requires_a_path_but_mask_is_optional(path):
     with pytest.raises(ValueError, match="未指定图像路径"):
         await _run_loader(LoadSingleImageOp, path)
     assert await _run_loader(LoadMaskImageOp, path) is None
+
+
+async def test_missing_inverted_mask_is_silent_but_real_pixel_mask_warns():
+    from hoshicore.ops.simple_ops import MaskInvertOp
+
+    op = MaskInvertOp("invert")
+    sink = RichContextQueue(maxsize=1)
+    op.outputs["result"].append(sink)
+    await op.config["mask"].put(None)
+    await op.execute()
+    mask = await sink.get()
+    frame = np.ones((3, 4, 3), dtype=np.float32)
+    warnings = []
+    handler = logger.add(lambda msg: warnings.append(str(msg)), level="WARNING")
+    try:
+        result, = await _run_apply_mask([frame], mask)
+        np.testing.assert_array_equal(result, np.zeros_like(frame))
+        assert not warnings
+        await _run_apply_mask([frame], np.zeros((1, 1), dtype=np.float32))
+        assert len(warnings) == 1
+    finally:
+        logger.remove(handler)

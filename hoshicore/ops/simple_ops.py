@@ -474,9 +474,17 @@ class NoneOutputOp(BaseOp):
 # ── Mask 操作 ──
 
 
+# Keep a broadcastable mask for stackers, distinct from a user-supplied 1×1 image.
+_EMPTY_MASK = np.zeros((1, 1), dtype=np.float32)
+_EMPTY_MASK.flags.writeable = False
+
+
 @register_op()
 class MaskInvertOp(BaseOp):
-    """反转 mask：output = 1 - input。input 为 None 时输出 np.zeros((1,1))（全0哨兵，下游负责 resize）。"""
+    # [原代码] 修改前：
+    # """反转 mask：output = 1 - input。input 为 None 时输出 np.zeros((1,1))（全0哨兵，下游负责 resize）。"""
+    # [修改后]
+    """反转 mask：output = 1 - input。input 为 None 时输出全零占位遮罩。"""
 
     CONFIGS: dict[str, Any] = {
         "mask": {
@@ -494,7 +502,10 @@ class MaskInvertOp(BaseOp):
     async def _async_execute(self, configs: dict[str, Any]) -> None:
         mask = configs['mask']
         if mask is None:
-            result = np.zeros((1, 1), dtype=np.float32)
+            # [原代码] 修改前：
+            # result = np.zeros((1, 1), dtype=np.float32)
+            # [修改后]
+            result = _EMPTY_MASK
         else:
             result = 1.0 - mask
         await self._broadcast_outputs({"result": result})
@@ -584,7 +595,10 @@ class ApplyMaskOp(BaseOp):
                     # Always resize the original mask, avoiding cumulative loss
                     # if the input sequence changes resolution.
                     resized_mask = mask
-                    if mask.shape[:2] != img_arr.shape[:2]:
+                    # [原代码] 修改前：
+                    # if mask.shape[:2] != img_arr.shape[:2]:
+                    # [修改后]
+                    if mask is not _EMPTY_MASK and mask.shape[:2] != img_arr.shape[:2]:
                         h, w = img_arr.shape[:2]
                         logger.warning(
                             f"{self.name}: mask size {mask.shape[:2]} (H, W) "

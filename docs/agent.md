@@ -94,7 +94,9 @@ python /opt/HoshinoWeaver/launcher.py mcp --allow-root /data/night --allow-root 
 
 [工作流示例与助手操作规则](../skills/hoshinoweaver/SKILL.md)
 
-断开后可以重新查询任务编号和最后状态。先检查任务是否已完成，再决定是否重试，避免重复出图。请求失败时检查响应中的 `ok`、`error` 和 `warnings`。对齐失败时，`error.message` 说明原因，`error.hint` 给出下一步。照片缺少焦距信息时，需由用户提供镜头实际焦距和裁切系数。若找不到任务，先核对启动目录和授权根目录的顺序。
+运行结果的 `frames.input` 为原始输入张数，`skipped` 统计预检和解码时跳过的坏片，有跳过项时 `skipped_files` 按输入顺序列出文件。解码失败的照片不贡献曝光时间。联合对齐叠加另看 `frames.sky.used`、`excluded_count` 和 `excluded`（每项有 `file` 和 `reason`）。未能通过星点匹配与参考帧建立连接的照片可能仍参与地面叠加，不计入坏片。强制取消也以 `finished` 事件和 `cancelled` 状态结束。
+
+断开后可以重新查询任务编号和最后状态。先检查任务是否已完成，再决定是否重试，避免重复出图。请求失败时检查响应中的 `ok`、`error` 和 `warnings`。对齐失败时，`error.message` 说明原因，`error.hint` 给出下一步。照片缺少焦距信息时，需由用户提供镜头实际焦距和裁切系数，可按机身型号查厂商规格或说明书。若找不到任务，先核对启动目录和授权根目录的顺序。
 
 ## 直接使用命令行
 

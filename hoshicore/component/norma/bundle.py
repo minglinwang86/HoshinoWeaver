@@ -44,9 +44,14 @@ class FocalLengthUnknownError(BundleAdjustmentError):
 
     def __init__(self, focal_equiv_mm: float, reason: str):
         self.focal_equiv_mm, self.reason = focal_equiv_mm, reason
-        super().__init__(
-            f"照片中没有可用的焦距信息，程序按 35 mm 等效 {focal_equiv_mm:.0f} mm 估算后未能对齐。"
-            f"请手动填写镜头焦距和画幅（裁切）系数后重试。求解器报告：{reason}")
+        # [原代码] 修改前：
+        # super().__init__(
+        #     f"照片中没有可用的焦距信息，程序按 35 mm 等效 {focal_equiv_mm:.0f} mm 估算后未能对齐。"
+        #     f"请手动填写镜头焦距和画幅（裁切）系数后重试。求解器报告：{reason}")
+        # [修改后]
+        self.user_message = (
+            f"照片中没有可用的焦距信息，程序按 35 mm 等效 {focal_equiv_mm:.0f} mm 估算后未能对齐。")
+        super().__init__(f"{self.user_message}求解器报告：{reason}")
 
 
 class FrameAlignmentStatus(str, enum.Enum):

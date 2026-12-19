@@ -1106,7 +1106,10 @@ async def execute(
     """
     options = options or RunOptions()
     started = time.monotonic()
-    total = {name: len(files) for name, files in request.inputs.items()}
+    # [原代码] 修改前：
+    # total = {name: len(files) for name, files in request.inputs.items()}
+    # [修改后]
+    original = request.inputs
     plan, problems, request = await asyncio.to_thread(
         _plan, request, options.overwrite, options.mkdir, options.skip_unreadable)
     if cancel_requested():
@@ -1120,7 +1123,13 @@ async def execute(
     warnings += [_warning(p.code, p.message) for p in problems]
     for warning in warnings:
         emit({"event": "warning", **warning})
-    skipped = sum(total.values()) - sum(len(files) for files in request.inputs.values())
+    # [原代码] 修改前：
+    # skipped = sum(total.values()) - sum(len(files) for files in request.inputs.values())
+    # [修改后]
+    # Count input files once even if multiple DAG branches read them.
+    skipped_files = set()
+    for name, files in original.items():
+        skipped_files.update(set(files).difference(request.inputs[name]))
 
     before = {}
     for entry in plan["outputs"]:
@@ -1146,22 +1155,48 @@ async def execute(
                 await asyncio.sleep(delay)
         cancel_event.set()
 
-    # The engine reports skipped frames and quality problems only through its log.
+    # [原代码] 修改前：
+    # # The engine reports skipped frames and quality problems only through its log.
+    # [修改后]
     captured: list[dict[str, Any]] = []
     loop = asyncio.get_running_loop()
 
     wcs_report = {}
-    wcs_scope = secrets.token_hex(8) if plan.get("wcs") else None
+    # [原代码] 修改前：
+    # wcs_scope = secrets.token_hex(8) if plan.get("wcs") else None
+    # [修改后]
+    scope = secrets.token_hex(8)
+    frames: dict[str, Any] = {"input": sum(map(len, original.values())), "skipped": 0}
 
     def forward(message):
         extra = message.record["extra"]
-        if wcs_scope and extra.get("wcs_scope") == wcs_scope and "wcs_report" in extra:
+        # [原代码] 修改前：
+        # if wcs_scope and extra.get("wcs_scope") == wcs_scope and "wcs_report" in extra:
+        # [修改后]
+        if "remap_report" in extra:
+            if request.doc.name == "aligned_stack":
+                files = request.inputs["fnames"]
+                rows = extra["remap_report"].frames
+                excluded = [{"file": files[row.index], "reason": row.reason or "联合对齐未解出姿态"}
+                            for row in rows if not row.emitted]
+                frames["sky"] = {"used": len(rows) - len(excluded),
+                                 "excluded_count": len(excluded), "excluded": excluded}
+            return
+        if "wcs_report" in extra:
             wcs_report["wcs"] = extra["wcs_report"]
             loop.call_soon_threadsafe(emit, {"event": "wcs", "report": extra["wcs_report"]})
             return
         text = message.record["message"].strip()
-        code = "FRAME_SKIPPED" if text.startswith("Failed to read ") else "ENGINE_WARNING"
-        item = _warning(code, text)
+        # [原代码] 修改前：
+        # code = "FRAME_SKIPPED" if text.startswith("Failed to read ") else "ENGINE_WARNING"
+        # item = _warning(code, text)
+        # [修改后]
+        if "skipped_file" in extra:
+            path = extra["skipped_file"]
+            skipped_files.add(path)
+            item = _warning("FRAME_SKIPPED", text, file=path)
+        else:
+            item = _warning("ENGINE_WARNING", text)
         if item not in captured:
             captured.append(item)
             loop.call_soon_threadsafe(emit, {"event": "warning", **item})
@@ -1170,13 +1205,25 @@ async def execute(
         return "apply" if options.preflight == "apply" and result.has_fix else "ignore"
 
     # Errors are already represented by the terminal error object.
-    sink = logger.add(forward, level="INFO" if wcs_scope else "WARNING",
-                      filter=lambda r: r["level"].name == "WARNING" or (
-                          wcs_scope is not None and r["extra"].get("wcs_scope") == wcs_scope and
-                          "wcs_report" in r["extra"]))
+    # [原代码] 修改前：
+    # sink = logger.add(forward, level="INFO" if wcs_scope else "WARNING",
+    #                   filter=lambda r: r["level"].name == "WARNING" or (
+    #                       wcs_scope is not None and r["extra"].get("wcs_scope") == wcs_scope and
+    #                       "wcs_report" in r["extra"]))
+    # [修改后]
+    def relevant(record):
+        extra = record["extra"]
+        if record["level"].name == "WARNING":
+            return extra.get("run_scope") in (None, scope)
+        return extra.get("run_scope") == scope and ("wcs_report" in extra or "remap_report" in extra)
+
+    sink = logger.add(forward, level="INFO", filter=relevant)
     watcher = asyncio.create_task(watch())
     try:
-        with logger.contextualize(wcs_scope=wcs_scope):
+        # [原代码] 修改前：
+        # with logger.contextualize(wcs_scope=wcs_scope):
+        # [修改后]
+        with logger.contextualize(run_scope=scope):
             await run_from_yaml(
                 str(request.doc.path), dict(request.inputs),
                 {**request.configs,
@@ -1207,13 +1254,22 @@ async def execute(
         result, found = await asyncio.to_thread(_verify_output, entry, before)
         outputs.append(result)
         warnings += found
-    skipped += sum(item["code"] == "FRAME_SKIPPED" for item in captured)
+    # [原代码] 修改前：
+    # skipped += sum(item["code"] == "FRAME_SKIPPED" for item in captured)
+    # [修改后]
+    if skipped_files:
+        frames["skipped_files"] = [path for files in original.values()
+                                   for path in files if path in skipped_files]
+        frames["skipped"] = len(frames["skipped_files"])
     if len(captured) > _MAX_LISTED:
         captured[_MAX_LISTED:] = [_warning(
             "ENGINE_WARNING", f"另有 {len(captured) - _MAX_LISTED} 条警告，见日志")]
     return {
         "workflow": request.doc.name, "elapsed_s": round(time.monotonic() - started, 1),
-        "frames": {"input": sum(total.values()), "skipped": skipped},
+        # [原代码] 修改前：
+        # "frames": {"input": sum(total.values()), "skipped": skipped},
+        # [修改后]
+        "frames": frames,
         "outputs": outputs, **wcs_report}, warnings + captured
 
 
@@ -1234,9 +1290,15 @@ def _node_error(error: DAGExecutionError) -> ServiceError:
     message = f"节点 {error.root_node} 执行失败：{type(cause).__name__}: {cause}"
     from ..component.norma.bundle import BundleAdjustmentError, FocalLengthUnknownError
     if isinstance(cause, FocalLengthUnknownError):
-        message = str(cause)
+        # [原代码] 修改前：
+        # message = str(cause)
+        # [修改后]
+        message = cause.user_message
         hint = ("把对齐分支的 camera_setup_mode 设为 manual，并填写 focal_length_mm（镜头实际焦距）"
-                "和 crop_factor（裁切系数，全画幅为 1）。先向用户核实数值，不要猜测")
+                # [原代码] 修改前：
+                # "和 crop_factor（裁切系数，全画幅为 1）。先向用户核实数值，不要猜测")
+                # [修改后]
+                "和 crop_factor（裁切系数，全画幅为 1）。按机身型号查厂商的相机规格或说明书，向用户核实后重试")
     elif isinstance(cause, BundleAdjustmentError):
         message = f"对齐失败：{cause}"
         hint = "确认照片来自同一相机、镜头和焦距，画面有清晰星点且前后重叠，并核对焦距和镜头类型"
@@ -1638,6 +1700,19 @@ def cancel_job(job_id: str, *, policy: PathPolicy | None = None) -> dict[str, An
             return job_status(job_id)
     if not (folder / "result.json").exists():
         job = _read_json(folder / "job.json")
+        # A killed writer may leave an incomplete UTF-8 line. Resume at the
+        # last complete event so every cursor already issued remains valid.
+        path = folder / "events.jsonl"
+        if path.is_symlink():
+            raise ServiceError("PATH_NOT_ALLOWED", "事件路径不能是链接")
+        with path.open("a+b") as stream:
+            end = stream.tell()
+            if end:
+                stream.seek(max(0, end - 1024 * 1024))
+                tail = stream.read()
+                stream.truncate(end - len(tail) + tail.rfind(b"\n") + 1)
+            event = {"v": 1, "event": "finished", "state": "cancelled"}
+            stream.write((json.dumps(event) + "\n").encode())
         _write_json(folder / "result.json", envelope(
             "run", {"job_id": job_id, "state": "cancelled", "log": job["log"]},
             error=ServiceError("CANCELLED", "任务没有及时停下，已结束其进程",

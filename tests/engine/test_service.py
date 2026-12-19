@@ -654,6 +654,63 @@ def test_alignment_failure_explains_the_next_step(estimated):
     from hoshicore.engine.executor import DAGExecutionError
     cause = (FocalLengthUnknownError(20, "bounds") if estimated else BundleAdjustmentError("bounds"))
     error = api._node_error(DAGExecutionError(cause, "align", [("align", cause)], []))
-    assert error.code == "NODE_FAILED" and "bounds" in error.message and error.hint
+    assert error.code == "NODE_FAILED" and error.hint
+    assert "bounds" in str(cause)
+    if estimated:
+        assert "bounds" not in error.message and "20 mm" in error.message
+        assert "相机" in error.hint and "规格" in error.hint
+    else:
+        assert "bounds" in error.message
     assert ("没有可用的焦距信息" in error.message) is estimated
     assert ("focal_length_mm" in error.hint) is estimated
+
+
+def test_runtime_decode_skip_reports_file(workspace, monkeypatch):
+    from hoshicore.component import dataloader
+
+    request = api.build_request(workspace)
+    bad = request.inputs["fnames"][1]
+    load = dataloader.load_img
+    monkeypatch.setattr(dataloader, "load_img", lambda path: None if path == bad else load(path))
+    data, warnings = asyncio.run(api.execute(request, api.RunOptions(skip_unreadable=True)))
+    assert data["frames"]["skipped"] == 1
+    assert [w["file"] for w in warnings if w["code"] == "FRAME_SKIPPED"] == [bad]
+
+
+def test_sky_report_uses_post_preflight_order(workspace, monkeypatch):
+    from hoshicore.ops.bundle_ops import BundleRemapFrameReport, BundleRemapReport, FrameAlignmentStatus
+
+    workspace["workflow"] = "aligned_stack"
+    (Path(workspace["inputs"]["fnames"]) / "a0.png").write_bytes(b"bad")
+    request = api.build_request(workspace)
+
+    async def align(path, inputs, configs, **kwargs):
+        assert len(inputs["fnames"]) == 3
+        report = BundleRemapReport(tuple(
+            BundleRemapFrameReport(i, FrameAlignmentStatus.EXCLUDED if i else FrameAlignmentStatus.SOLVED,
+                                   not i, "no match" if i else None) for i in range(3)))
+        api.logger.bind(remap_report=report).info("remapped")
+        Image.new("RGB", (64, 32), "white").save(workspace["configs"]["output_filename"])
+
+    monkeypatch.setattr(api, "run_from_yaml", align)
+    data, _ = asyncio.run(api.execute(request, api.RunOptions(skip_unreadable=True)))
+    assert data["frames"]["skipped"] == 1
+    sky = data["frames"]["sky"]
+    assert sky["used"] == 1 and sky["excluded_count"] == 2
+    assert data["frames"]["skipped_files"] == request.inputs["fnames"][:1]
+    assert sky["excluded"] == [{"file": name, "reason": "no match"}
+                               for name in request.inputs["fnames"][2:]]
+
+
+def test_forced_cancel_finishes_interrupted_event_stream(workspace, monkeypatch):
+    from hoshicore.engine.job_events import read_events
+
+    job = api.create_job(api.build_request(workspace), api.RunOptions(), api.PathPolicy())
+    folder = api.jobs_dir() / job
+    (folder / "events.jsonl").write_bytes(b'{"event":"started"}\n{"event":"warn')
+    monkeypatch.setattr(api, "_CANCEL_GRACE_S", 0)
+    monkeypatch.setattr(api, "_is_alive", lambda owner: None)
+    assert api.cancel_job(job)["state"] == "cancelled"
+    assert api.cancel_job(job)["state"] == "cancelled"
+    assert read_events(folder)["events"] == [
+        {"event": "started"}, {"v": 1, "event": "finished", "state": "cancelled"}]

@@ -691,8 +691,14 @@ class BundleReferenceRemapOp(FilterBaseOp):
             raise ValueError(
                 "second image load length differs from AlignmentPlan: "
                 f"got {seen_count}, expected {len(plan.frames)}")
-        await self._broadcast_outputs({
-            "remap_report": BundleRemapReport(tuple(reports))})
+        # [原代码] 修改前：
+        # await self._broadcast_outputs({
+        #     "remap_report": BundleRemapReport(tuple(reports))})
+        # [修改后]
+        report = BundleRemapReport(tuple(reports))
+        logger.bind(remap_report=report).info(
+            "{}: remapped {}/{} frames", self.name, sum(r.emitted for r in reports), seen_count)
+        await self._broadcast_outputs({"remap_report": report})
         if self.length is not None:
             self.tracker.close_bar(self.name)
 

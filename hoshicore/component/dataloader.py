@@ -94,7 +94,10 @@ class ImgFileListLoader(BaseLoader):
         if image is None and self.on_read_error == 'error':
             raise UnreadableImagesError(
                 [(os.fspath(item), ValueError('cannot be decoded'))])
-        return image, read_exif_data(item) if with_exif else None
+        # [原代码] 修改前：
+        # return image, read_exif_data(item) if with_exif else None
+        # [修改后]
+        return image, read_exif_data(item) if with_exif and image is not None else None
 
     def load(self, item: str):
         if self._uses_photoshop(item):

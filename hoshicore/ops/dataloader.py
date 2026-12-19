@@ -91,6 +91,8 @@ class ImgDataLoaderOp(ParallelBaseOp):
         result, exif = await self._loader.aload(src_val,
                                                 with_exif=bool(
                                                     self.outputs['exifs']))
+        if result is None and isinstance(self._loader, ImgFileListLoader):
+            logger.bind(skipped_file=str(src_val)).warning("图片无法解码，已跳过：{}", src_val)
         return {"result": result, "exifs": exif}
 
     def build_loader_class(self, loader_type: str) -> type[BaseLoader]:

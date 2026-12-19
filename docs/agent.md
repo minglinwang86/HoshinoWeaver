@@ -94,7 +94,7 @@ python /opt/HoshinoWeaver/launcher.py mcp --allow-root /data/night --allow-root 
 
 [工作流示例与助手操作规则](../skills/hoshinoweaver/SKILL.md)
 
-断开后可以重新查询任务编号和最后状态。先检查任务是否已完成，再决定是否重试，避免重复出图。请求失败时检查响应中的 `ok`、`error` 和 `warnings`。若找不到任务，先核对启动目录和授权根目录的顺序。
+断开后可以重新查询任务编号和最后状态。先检查任务是否已完成，再决定是否重试，避免重复出图。请求失败时检查响应中的 `ok`、`error` 和 `warnings`。对齐失败时，`error.message` 说明原因，`error.hint` 给出下一步。照片缺少焦距信息时，需由用户提供镜头实际焦距和裁切系数。若找不到任务，先核对启动目录和授权根目录的顺序。
 
 ## 直接使用命令行
 

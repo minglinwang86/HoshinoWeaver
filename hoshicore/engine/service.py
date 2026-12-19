@@ -1227,8 +1227,21 @@ def _node_error(error: DAGExecutionError) -> ServiceError:
     hint = None
     if isinstance(cause, MemoryError):
         hint = "内存不足：把 buffer_mode 设为 disk，或减少帧数"
+    # [原代码] 修改前：
+    # return ServiceError(
+    #     "NODE_FAILED", f"节点 {error.root_node} 执行失败：{type(cause).__name__}: {cause}",
+    # [修改后]
+    message = f"节点 {error.root_node} 执行失败：{type(cause).__name__}: {cause}"
+    from ..component.norma.bundle import BundleAdjustmentError, FocalLengthUnknownError
+    if isinstance(cause, FocalLengthUnknownError):
+        message = str(cause)
+        hint = ("把对齐分支的 camera_setup_mode 设为 manual，并填写 focal_length_mm（镜头实际焦距）"
+                "和 crop_factor（裁切系数，全画幅为 1）。先向用户核实数值，不要猜测")
+    elif isinstance(cause, BundleAdjustmentError):
+        message = f"对齐失败：{cause}"
+        hint = "确认照片来自同一相机、镜头和焦距，画面有清晰星点且前后重叠，并核对焦距和镜头类型"
     return ServiceError(
-        "NODE_FAILED", f"节点 {error.root_node} 执行失败：{type(cause).__name__}: {cause}",
+        "NODE_FAILED", message,
         hint=hint, details={
             "node": error.root_node, "cause": type(cause).__name__,
             "also_failed": [{"node": name, "message": f"{type(exc).__name__}: {exc}"}

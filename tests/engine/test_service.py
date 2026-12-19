@@ -647,3 +647,13 @@ def test_cli_trusted_workflow_identity_and_check(workspace, tmp_path):
         assert err.value.code == "PLAN_STALE"
     assert api.run_job(jid)["error"]["code"] == "PLAN_STALE"
 
+
+@pytest.mark.parametrize("estimated", [True, False])
+def test_alignment_failure_explains_the_next_step(estimated):
+    from hoshicore.component.norma.bundle import BundleAdjustmentError, FocalLengthUnknownError
+    from hoshicore.engine.executor import DAGExecutionError
+    cause = (FocalLengthUnknownError(20, "bounds") if estimated else BundleAdjustmentError("bounds"))
+    error = api._node_error(DAGExecutionError(cause, "align", [("align", cause)], []))
+    assert error.code == "NODE_FAILED" and "bounds" in error.message and error.hint
+    assert ("没有可用的焦距信息" in error.message) is estimated
+    assert ("focal_length_mm" in error.hint) is estimated

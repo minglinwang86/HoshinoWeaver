@@ -50,7 +50,7 @@ outputs:
 
 ### 2.3 实现
 
-加载入口为 `ui.yaml_loader.load_ui_yaml(path)`，使用 `yaml.safe_load` + 自定义 tree-walk 解析 `"!include"` key（非 YAML custom tag），无需 SafeLoader 子类。
+加载入口为 `hoshicore.engine.yaml_loader.load_ui_yaml(path)`，使用 `yaml.safe_load` + 自定义 tree-walk 解析 `"!include"` key（非 YAML custom tag），无需 SafeLoader 子类。
 
 ### 2.4 Fragment 目录
 
@@ -233,7 +233,7 @@ options:
 
 ### 5.2 格式预设 (`IMAGE_FORMAT_PRESETS`)
 
-定义在 `ui/output_presets.py`，编码各格式的物理约束：
+定义在 `hoshicore/engine/output_presets.py`，编码各格式的物理约束：
 
 | 格式 | 允许 dtype | 额外参数 |
 |------|-----------|---------|

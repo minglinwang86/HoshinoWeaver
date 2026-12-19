@@ -19,6 +19,7 @@
 """
 from __future__ import annotations
 
+import math
 import os
 import shutil
 import tempfile
@@ -126,6 +127,53 @@ def apply_check_fixes(
 
 # ── 内部资源估算辅助函数 ──────────────────────────────────────────────────────
 
+def image_sequences(global_inputs: dict[str, Any]) -> dict[str, Any]:
+    """返回非空的图像序列输入。主序列的名字因流程而异（fnames、light_fnames 等）。"""
+    return {
+        name: value for name, value in global_inputs.items()
+        if isinstance(value, (list, tuple)) and len(value) > 0
+        and (name == "fnames" or isinstance(value[0], (str, os.PathLike)))
+    }
+
+
+def peek_input_frames(
+    global_inputs: dict[str, Any],
+) -> tuple[tuple[int, ...], int, int] | None:
+    """读取各序列首帧的文件头，返回 (最大帧的 shape, dtype_bytes, 最多帧数)。"""
+    sequences = image_sequences(global_inputs)
+    if not sequences:
+        return None
+    frames = [peek_shape(value[0]) for value in sequences.values()]
+    shape, dtype_bytes = max(frames, key=lambda f: math.prod(f[0]) * f[1])
+    return (tuple(shape), int(dtype_bytes),
+            max(len(value) for value in sequences.values()))
+
+
+def _node_frame_counts(
+    dag: ValidatedDag,
+    global_inputs: dict[str, Any],
+    default: int,
+) -> dict[str, int]:
+    """沿连线推算每个节点要处理的帧数，使暗场等较短的序列不按亮场帧数估算。"""
+    from .build import _iter_node_src_links, _parse_link
+    from .flatten import INACTIVE_MARKER
+    counts: dict[str, int] = {}
+    for name in dag.exec_order:
+        upstream = []
+        for loc, src in _iter_node_src_links(dag.nodes[name]):
+            if src == INACTIVE_MARKER or not loc.startswith("inputs."):
+                continue
+            parsed = _parse_link(src)
+            if parsed[0] == "inputs":
+                value = global_inputs.get(parsed[1])
+                if isinstance(value, (list, tuple)):
+                    upstream.append(len(value))
+            elif parsed[0] == "node":
+                upstream.append(counts.get(parsed[1], default))
+        counts[name] = max(upstream, default=default)
+    return counts
+
+
 def _estimate_dag_resources(
     dag: ValidatedDag,
     effective_configs: dict[str, Any],
@@ -134,6 +182,7 @@ def _estimate_dag_resources(
     n_frames: int,
     dtype_bytes: int,
     *,
+    node_frames: dict[str, int] | None = None,
     log_details: bool = False,
 ) -> _ResourceBreakdown:
     """统一估算 DAG 资源，并拆出 planner 可扣减的非 chunk 内存。"""
@@ -149,7 +198,11 @@ def _estimate_dag_resources(
             continue
         node_configs = _resolve_node_configs(node_spec, effective_configs, op_cls)
         mem, disk = op_cls.estimate_resources(
-            node_configs, frame_bytes, n_frames, dtype_bytes)
+            # [原代码] 修改前：
+            # node_configs, frame_bytes, n_frames, dtype_bytes)
+            # [修改后]
+            node_configs, frame_bytes, (node_frames or {}).get(node_name, n_frames),
+            dtype_bytes)
         if log_details and (mem != 0 or disk != 0):
             logger.info(
                 f"[Preflight] {op_name} 资源需求: {mem/1e9:.2f} GB, {disk/1e9:.2f} GB"
@@ -176,6 +229,7 @@ def _simulate_post_fallback(
     frame_bytes: int,
     n_frames: int,
     dtype_bytes: int,
+    node_frames: dict[str, int] | None = None,
 ) -> _ResourceBreakdown:
     """模拟 fix 应用后的资源估算，不修改原始 configs。"""
     simulated = {**effective_configs}
@@ -183,7 +237,11 @@ def _simulate_post_fallback(
         simulated[fx.config_key] = fx.proposed_value
 
     return _estimate_dag_resources(
-        dag, simulated, registry, frame_bytes, n_frames, dtype_bytes)
+        # [原代码] 修改前：
+        # dag, simulated, registry, frame_bytes, n_frames, dtype_bytes)
+        # [修改后]
+        dag, simulated, registry, frame_bytes, n_frames, dtype_bytes,
+        node_frames=node_frames)
 
 
 def _estimate_queue_overhead(
@@ -277,8 +335,11 @@ def _resource_check(
     registry = op_registry or REGISTERED_OP
 
     # 1. Peek frame shape
-    fnames = global_inputs.get("fnames")
-    if not fnames or not isinstance(fnames, (list, tuple)) or len(fnames) == 0:
+    # [原代码] 修改前：
+    # fnames = global_inputs.get("fnames")
+    # if not fnames or not isinstance(fnames, (list, tuple)) or len(fnames) == 0:
+    # [修改后]
+    if not image_sequences(global_inputs):
         return (
             CheckResult(check_name=RESOURCE_CHECK_NAME, issues=[]),
             PreflightReport(
@@ -289,7 +350,10 @@ def _resource_check(
         )
 
     try:
-        shape, dtype_bytes = peek_shape(fnames[0])
+        # [原代码] 修改前：
+        # shape, dtype_bytes = peek_shape(fnames[0])
+        # [修改后]
+        shape, dtype_bytes, n_frames = peek_input_frames(global_inputs)
     except (FileNotFoundError, ValueError, OSError) as e:
         logger.warning(f"[Preflight] 无法 peek 首帧: {e}")
         return (
@@ -305,12 +369,18 @@ def _resource_check(
     for dim in shape:
         frame_bytes *= dim
     frame_bytes *= dtype_bytes
-    n_frames = len(fnames)
+    # [原代码] 修改前：
+    # n_frames = len(fnames)
+    # [修改后]
+    node_frames = _node_frame_counts(dag, global_inputs, n_frames)
 
     # 2. 遍历节点，累加资源估算
     breakdown = _estimate_dag_resources(
         dag, effective_configs, registry, frame_bytes, n_frames, dtype_bytes,
-        log_details=True)
+        # [原代码] 修改前：
+        # log_details=True)
+        # [修改后]
+        node_frames=node_frames, log_details=True)
     total_mem = breakdown.total_mem
     total_disk = breakdown.total_disk
 
@@ -369,7 +439,10 @@ def _resource_check(
         fixes = [i.fix for i in issues if i.fix]
         post = _simulate_post_fallback(
             dag, effective_configs, fixes,
-            registry, frame_bytes, n_frames, dtype_bytes)
+            # [原代码] 修改前：
+            # registry, frame_bytes, n_frames, dtype_bytes)
+            # [修改后]
+            registry, frame_bytes, n_frames, dtype_bytes, node_frames)
         planner_report.post_fallback_non_chunk_mem = post.non_chunk_mem
 
         mem_still_over = (

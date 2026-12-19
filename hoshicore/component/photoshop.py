@@ -18,9 +18,13 @@ import time
 
 import numpy as np
 import psutil
-import pyexiv2
+# [原代码] 修改前：
+# import pyexiv2
+# [修改后] 已移除
 import tifffile
 from loguru import logger
+
+from .exif import pyexiv2
 
 
 def resolve_photoshop(path=None) -> Path:
@@ -409,6 +413,8 @@ def _render_raw(
     # Localized doc.info.exif pairs are diagnostic only. Read canonical Exiv2
     # keys from the rendered TIFF, matching ExifData/read_exif_data conventions.
     # ImageData also handles Unicode paths on older Windows Exiv2 builds.
+    if pyexiv2 is None:
+        raise RuntimeError('Photoshop RAW decoding requires pyexiv2')
     with pyexiv2.ImageData(paths['tiff'].read_bytes()) as image:
         metadata['exif'] = image.read_exif()
         if image.read_icc() != icc:

@@ -59,6 +59,9 @@ python make_package.py --backend nuitka --no-build --verify
 ```
 
 CLI input forms and automation flags are documented in [README.md](README.md).
+Automation uses `hoshicore/engine/service.py` for JSON commands and the optional
+stdio MCP adapter. Keep request validation and job rules in the shared service.
+See [automation usage](skills/hoshinoweaver/SKILL.md).
 Native build options, benchmark commands and packaging policies are in the topic
 documents below.
 

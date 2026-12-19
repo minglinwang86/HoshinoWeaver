@@ -7,6 +7,7 @@ import multiprocessing as mp
 import os
 import platform
 import sys
+import tempfile
 import time
 from functools import wraps
 from math import floor, sqrt
@@ -28,7 +29,16 @@ SAME_SUFFIX_MAPPING = {"tiff": "tif", "jpeg": "jpg"}
 SUPPORT_COLOR_SPACE = ["Adobe RGB", "ProPhoto RGB", "sRGB"]
 COMMON_SUFFIX = ["tiff", "tif", "jpg", "png", "jpeg"]
 NOT_RECOM_SUFFIX = ["bmp", "gif"]
-RAW_SUFFIX = ["cr2", "cr3", "arw", "nef", "dng", "rw2", "raf", "orf"]
+# [原代码] 修改前：
+# RAW_SUFFIX = ["cr2", "cr3", "arw", "nef", "dng", "rw2", "raf", "orf"]
+# [修改后]
+# Photo RAW extensions select the decoder. Camera/codec support is checked on read.
+NIKON_RAW_SUFFIXES = ('nef', 'nrw')
+SONY_RAW_SUFFIXES = ('arw', 'srf', 'sr2', 'arq')  # ARQ is an existing pixel-shift composite.
+RAW_SUFFIX = [
+    "cr2", "cr3", "dng", "rw2", "raf", "orf",
+    *NIKON_RAW_SUFFIXES, *SONY_RAW_SUFFIXES,
+]
 ASTRO_SUFFIX = ["fits", "fts"]
 SUPPORT_BITS = [8, 16]
 MAGIC_NUM = 3
@@ -45,10 +55,16 @@ else:
     _EXE_ROOT = Path(__file__).resolve().parent.parent.parent
 
 
-def is_support_format(fname: str) -> bool:
-    suffix = fname.split(".")[-1].lower()
-    return ((suffix in COMMON_SUFFIX) or (suffix in NOT_RECOM_SUFFIX)
-            or (suffix in RAW_SUFFIX)  or (suffix in ASTRO_SUFFIX))
+# [原代码] 修改前：
+# def is_support_format(fname: str) -> bool:
+#     suffix = fname.split(".")[-1].lower()
+#     return ((suffix in COMMON_SUFFIX) or (suffix in NOT_RECOM_SUFFIX)
+#             or (suffix in RAW_SUFFIX)  or (suffix in ASTRO_SUFFIX))
+# [修改后]
+def is_support_format(fname: str | Path) -> bool:
+    suffix = Path(fname).suffix[1:].lower()
+    return (suffix in COMMON_SUFFIX or suffix in NOT_RECOM_SUFFIX
+            or suffix in RAW_SUFFIX or suffix in ASTRO_SUFFIX)
 
 
 def get_resize(opt: Optional[str], raw_wh: Union[list, tuple]):
@@ -108,34 +124,88 @@ def time_cost_warpper(func: Callable) -> Callable:
     return do_func
 
 
+def user_config_dir() -> Path:
+    """当前用户的配置目录（不保证已创建）。"""
+    home = Path(os.path.expanduser("~"))
+    if sys.platform == "win32":
+        base = home / "AppData" / "Roaming"
+    elif sys.platform == "darwin":
+        base = home / "Library" / "Application Support"
+    else:
+        base = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+    return base / "HoshiNoWeaver"
+
+
+def _writable_log_dir() -> Path:
+    """优先使用程序目录下的 logs/，不可写时回退到用户目录。
+
+    程序可能位于只读位置：/Applications、macOS App Translocation 的随机只读
+    挂载点，或 Windows 的 Program Files。日志目录不应阻止程序启动。
+    """
+    for candidate in (_EXE_ROOT / "logs", user_config_dir() / "logs"):
+        probe = candidate / f".write-test-{os.getpid()}"
+        try:
+            candidate.mkdir(parents=True, exist_ok=True)
+            probe.touch()
+            probe.unlink()
+            return candidate
+        except OSError:
+            continue
+    return Path(tempfile.gettempdir())
+
+
 def _make_log_filename(task: str) -> str:
     """构造日志文件路径：logs/hnw_版本_平台_任务_时间戳.log"""
     os_name = platform.system().lower()  # windows / darwin / linux
     ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     fname = f"hnw_{VERSION}_{os_name}_{task}_{ts}.log"
-    log_dir = str(_EXE_ROOT / "logs")
-    os.makedirs(log_dir, exist_ok=True)
-    return os.path.join(log_dir, fname)
+    # [原代码] 修改前：
+    # log_dir = str(_EXE_ROOT / "logs")
+    # os.makedirs(log_dir, exist_ok=True)
+    # return os.path.join(log_dir, fname)
+    # [修改后]
+    return str(_writable_log_dir() / fname)
 
 
 def init_logger(logger,
                 debug_mode: bool,
                 trace_mode: bool,
                 log_path: Optional[str],
-                task: str = "unknown"):
+                # [原代码] 修改前：
+                # task: str = "unknown"):
+                # [修改后]
+                task: str = "unknown",
+                level: Optional[str] = None):
     """用于初始化Loguru的logger。
 
     始终向 logs/ 目录写入 TRACE 级别日志文件，文件名含版本、平台、任务和时间戳。
     log_path 若显式传入则使用该路径，否则自动生成。
+    level 为全局设置 log_level 的值，同时限制控制台和日志文件；
+    debug_mode / trace_mode 优先于它。
     """
+    if debug_mode or trace_mode:
+        level = None
     logger.remove()
+    invalid_level = None
+    if level is not None:
+        try:
+            level = logger.level(str(level).upper()).name
+        except ValueError:  # 设置文件可以手工编辑，写错不应阻止程序启动
+            level, invalid_level = None, level
     if sys.stderr is not None:
         if trace_mode:
             logger.add(sys.stderr, level="TRACE")
         elif debug_mode:
             logger.add(sys.stderr, level="DEBUG")
         else:
-            logger.add(sys.stderr, level="INFO")
+    # [原代码] 修改前：
+    #         logger.add(sys.stderr, level="INFO")
+    # file_path = log_path if log_path else _make_log_filename(task)
+    # logger.add(file_path, level="TRACE", encoding="utf-8")
+    # [修改后]
+            logger.add(sys.stderr, level=level or "INFO")
     file_path = log_path if log_path else _make_log_filename(task)
-    logger.add(file_path, level="TRACE", encoding="utf-8")
+    logger.add(file_path, level=level or "TRACE", encoding="utf-8")
+    if invalid_level is not None:
+        logger.warning(f"无效的日志级别 {invalid_level!r}，使用默认级别")
     return logger

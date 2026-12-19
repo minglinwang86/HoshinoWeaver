@@ -29,24 +29,36 @@ routes:
     options:
       none: NoneOutputOp
       master: LoadSingleImageOp
-      mean: MeanStackerOp
-      median: median_stack_core.yaml
+      # [原代码] 修改前：
+      # mean: MeanStackerOp
+      # median: median_stack_core.yaml
+      # [修改后]
+      mean: calibration_master.meta.yaml
+      median: calibration_master.meta.yaml
     default: none
 
   dark_stacker:
     options:
       none: NoneOutputOp
       master: LoadSingleImageOp
-      mean: MeanStackerOp
-      median: median_stack_core.yaml
+      # [原代码] 修改前：
+      # mean: MeanStackerOp
+      # median: median_stack_core.yaml
+      # [修改后]
+      mean: calibration_master.meta.yaml
+      median: calibration_master.meta.yaml
     default: none
 
   flat_stacker:
     options:
       none: NoneOutputOp
       master: LoadSingleImageOp
-      mean: MeanStackerOp
-      median: median_stack_core.yaml
+      # [原代码] 修改前：
+      # mean: MeanStackerOp
+      # median: median_stack_core.yaml
+      # [修改后]
+      mean: calibration_master.meta.yaml
+      median: calibration_master.meta.yaml
     default: none
 
   main_stacker:
@@ -106,13 +118,18 @@ nodes:
   # ── Bias master ──
   bias_stacker:
     route_key: bias_stacker
+    routes: {method: routes.bias_stacker}
     label: "偏置叠加"
     route_inputs:
       mean:   { data: inputs.bias_fnames }
       median: { data: inputs.bias_fnames }
     route_configs:
       master: { path: configs.bias_master_path }
-      mean:   { int_weight: configs.int_weight }
+      # [原代码] 修改前：
+      # mean:   { int_weight: configs.int_weight }
+      # [修改后]
+      mean:   { loader_type: configs.loader_type, loader_configs: configs.loader_configs, int_weight: configs.int_weight }
+      median: { loader_type: configs.loader_type, loader_configs: configs.loader_configs }
     outputs:
       result: { type: image }
 
@@ -129,13 +146,18 @@ nodes:
   # ── Dark master ──
   dark_stacker:
     route_key: dark_stacker
+    routes: {method: routes.dark_stacker}
     label: "暗场叠加"
     route_inputs:
       mean:   { data: inputs.dark_fnames }
       median: { data: inputs.dark_fnames }
     route_configs:
       master: { path: configs.dark_master_path }
-      mean:   { int_weight: configs.int_weight }
+      # [原代码] 修改前：
+      # mean:   { int_weight: configs.int_weight }
+      # [修改后]
+      mean:   { loader_type: configs.loader_type, loader_configs: configs.loader_configs, int_weight: configs.int_weight }
+      median: { loader_type: configs.loader_type, loader_configs: configs.loader_configs }
     outputs:
       result: { type: image }
 
@@ -152,13 +174,18 @@ nodes:
   # ── Flat master ──
   flat_stacker:
     route_key: flat_stacker
+    routes: {method: routes.flat_stacker}
     label: "平场叠加"
     route_inputs:
       mean:   { data: inputs.flat_fnames }
       median: { data: inputs.flat_fnames }
     route_configs:
       master: { path: configs.flat_master_path }
-      mean:   { int_weight: configs.int_weight }
+      # [原代码] 修改前：
+      # mean:   { int_weight: configs.int_weight }
+      # [修改后]
+      mean:   { loader_type: configs.loader_type, loader_configs: configs.loader_configs, int_weight: configs.int_weight }
+      median: { loader_type: configs.loader_type, loader_configs: configs.loader_configs }
     outputs:
       result: { type: image }
 

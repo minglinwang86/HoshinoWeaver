@@ -1,9 +1,15 @@
+title: "延时降噪"
+summary: "给延时序列逐帧降噪：每帧与前后若干帧对齐后叠加，输出图片序列或视频。"
+
 inputs:
   fnames:
     label: "图像文件"
     description: "同一相机拍摄的延时序列。Norma 联合求解全序列，再以各中心帧为参考执行滑窗对齐与叠加。"
     widget: file_picker
-    accept: ".cr2,.cr3,.arw,.nef,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.fits"
+    # [原代码] 修改前：
+    # accept: ".cr2,.cr3,.arw,.nef,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.fits"
+    # [修改后]
+    accept: ".cr2,.cr3,.arw,.srf,.sr2,.arq,.nef,.nrw,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.fits"
 
 routes:
   window_stacker:
@@ -36,6 +42,38 @@ routes:
       sigma_clip: { label: "Sigma 裁剪" }
 
 configs:
+  wcs_mode:
+    label: "WCS 辅助对齐"
+    description: "WCS 只辅助识别和核对星点。每对图像仍需验证星点对应关系。几何求解、镜头模型和重采样沿用原流程。缺解或核验失败时回退常规匹配。离线求解需本机星表。"
+    widget: select
+    options:
+      - { value: "off", label: "关闭" }
+      - { value: "header", label: "已有坐标解" }
+      - { value: "offline", label: "已有坐标或离线求解" }
+  wcs_stars_per_region:
+    label: "WCS 每区星点上限"
+    description: "画面分 3×3 区，每区默认 9 颗，最多 18 颗。每帧最多 81 颗，可调至 162 颗。空缺不跨区补足。"
+    widget: slider
+    min: 2
+    max: 18
+    step: 1
+    visible_when: { key: "wcs_mode", neq: "off" }
+  wcs_timeout_s:
+    label: "单帧离线求解时限（秒）"
+    description: "达到时限时终止本地求解，退回普通星点匹配。"
+    widget: slider
+    min: 1
+    max: 300
+    step: 1
+    visible_when: { key: "wcs_mode", eq: "offline" }
+  wcs_solve_frames:
+    label: "每组离线求解帧数上限"
+    description: "0 自动选取最多 32 帧，1 至 256 指定上限，-1 尝试所有符合条件的缺解帧，可能非常耗时。已有解不占名额。"
+    widget: slider
+    min: -1
+    max: 256
+    step: 1
+    visible_when: { key: "wcs_mode", eq: "offline" }
   "!include": fragments/video_configs.ui.yaml
   camera_setup_mode:
     label: "焦距信息"
@@ -83,6 +121,7 @@ configs:
 
   fallback_focal_equiv_mm:
     hidden: true
+    description: "没有 EXIF 焦距时使用的 35mm 等效焦距"
 
   optimize_focal:
     label: "联合优化焦距"
@@ -144,6 +183,7 @@ configs:
 
   ground_min_contributors:
     hidden: true
+    description: "地景窗口最少贡献帧数"
 
   remap_map_scale:
     label: "Remap 映射分辨率"
@@ -171,26 +211,37 @@ configs:
 
   distortion:
     hidden: true
+    description: "手动畸变系数列表"
   pair_offsets:
     hidden: true
+    description: "联合对齐时配对的帧间隔"
   random_seed:
     hidden: true
+    description: "随机种子"
   loader_type:
     hidden: true
+    description: "加载器类型：img_file_list / img_array，命令行只用前者"
   loader_configs:
     hidden: true
+    description: "加载器附加配置"
   output_dir:
     hidden: true
+    description: "序列输出目录；开启序列导出时必填，目录不存在会自动创建"
   output_template:
     hidden: true
+    description: "序列文件名模板，支持 {index}、{frame_index}；没有占位符就自动加序号"
   output_dtype:
     hidden: true
+    description: "输出位深（uint8 / uint16 / uint32 / float32，JPG 只能 uint8）"
   jpg_quality:
     hidden: true
+    description: "JPG 质量，范围 1～100"
   png_compressing:
     hidden: true
+    description: "PNG 压缩级别，范围 1～9"
   max_pairs_per_edge:
     hidden: true
+    description: "每对帧最多使用的星点对数"
   edge_topology:
     label: "建边拓扑"
     description: "稠密：为 pair_offsets 中每个间隔连接全部符合位置的帧对，边数随间隔数线性增长。多尺度：稀疏交错起点的多尺度拓扑，边数恒定在约 2 倍帧数附近，帧数较多时求解显著更快，但长距离约束更稀疏。"
@@ -201,16 +252,24 @@ configs:
     hidden: true
   max_pair_offset:
     hidden: true
+    description: "最大配对帧间隔"
   max_nfev:
     hidden: true
+    description: "优化器最大求值次数"
   enable_frame_rotation_export_save:
     hidden: true
+    description: "是否把逐帧旋转诊断写成 JSON"
   frame_rotations_output_path:
     hidden: true
+    path_role: output_file
+    required_when: { key: enable_frame_rotation_export_save, eq: true }
+    description: "旋转诊断 JSON 的路径"
   star_detection_mode:
     hidden: true
+    description: "星点检测策略：auto / native_relaxed / contour"
   star_detection_recovery:
     hidden: true
+    description: "自动恢复变形星点"
 
 route_configs:
   sigma_clip:
@@ -238,6 +297,8 @@ route_configs:
 
 layout:
   groups:
+    - name: "天球坐标"
+      keys: [wcs_mode, wcs_stars_per_region, wcs_timeout_s, wcs_solve_frames]
     - name: "参考与相机"
       keys:
         [
@@ -274,6 +335,10 @@ layout:
         ]
   order:
     [
+      wcs_mode,
+      wcs_stars_per_region,
+      wcs_timeout_s,
+      wcs_solve_frames,
       window_stacker,
       ground_window_stacker,
       reference_frame_index,

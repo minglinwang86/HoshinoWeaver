@@ -8,7 +8,10 @@ import pytest
 
 pytest.importorskip("PySide6")
 from PySide6.QtCore import QPoint, QPointF, Qt
-from PySide6.QtGui import QColor, QImage, QPixmap
+# [原代码] 修改前：
+# from PySide6.QtGui import QColor, QImage, QPixmap
+# [修改后]
+from PySide6.QtGui import QColor, QImage, QPixmap, QWheelEvent
 from PySide6.QtTest import QSignalSpy, QTest
 from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton, QWidget
 
@@ -196,6 +199,28 @@ def test_right_drag_pans_without_painting(qt_app):
     assert not canvas._panning
     canvas.close()
 
+
+def test_trackpad_zoom_is_proportional_and_never_loses_the_image(qt_app):
+    canvas = MaskCanvas()
+    canvas.resize(800, 600)
+    canvas.set_document(MaskDocument(np.zeros((5520, 8288), np.bool_)), reference(8288, 5520))
+    fitted = canvas.scale
+
+    def wheel(dx, dy):
+        canvas.wheelEvent(QWheelEvent(
+            QPointF(400, 300), QPointF(400, 300), QPoint(dx, dy), QPoint(dx, dy),
+            Qt.NoButton, Qt.NoModifier, Qt.ScrollUpdate, False))
+
+    for _ in range(40):
+        wheel(8, 0)  # horizontal scrolling must not zoom
+    assert canvas.scale == fitted and canvas._fit_view
+    for _ in range(30):
+        wheel(0, 4)  # one mouse notch in total
+    assert canvas.scale == pytest.approx(fitted * 1.15)
+    for _ in range(200):
+        wheel(0, -120)
+    assert canvas.scale == pytest.approx(fitted / 2)
+    canvas.close()
 
 def test_relative_brush_slider_and_screen_lock(qt_app):
     editor = MaskEditor()

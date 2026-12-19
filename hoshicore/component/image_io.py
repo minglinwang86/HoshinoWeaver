@@ -5,6 +5,8 @@ image_io包含了与图像IO相关的函数和类。
 """
 from __future__ import annotations
 
+import os
+from contextlib import contextmanager, ExitStack
 from io import BytesIO
 from typing import Optional, Union
 
@@ -30,6 +32,47 @@ from .utils import (ASTRO_SUFFIX, COMMON_SUFFIX, NOT_RECOM_SUFFIX, RAW_SUFFIX,
                     SAME_SUFFIX_MAPPING, is_support_format, time_cost_warpper)
 
 
+@contextmanager
+def open_raw(path):
+    """Retry native path I/O errors through Python, using the original sensor data.
+
+    rawpy opens non-string inputs as file-like objects. Normalize Path objects
+    first. Only retry opening, never unsupported formats or postprocessing.
+    """
+    with ExitStack() as stack:
+        try:
+            raw = rawpy.imread(str(path))
+        except (FileNotFoundError, PermissionError, IsADirectoryError):
+            raise
+        except (rawpy.LibRawIOError, OSError, UnicodeError):
+            stream = stack.enter_context(open(path, "rb"))
+            raw = rawpy.imread(stream)
+        yield stack.enter_context(raw)
+
+
+def _read_tiff(file_path: str) -> np.ndarray:
+    """Read a TIFF in its stored channel order (RGB/RGBA/gray).
+
+    tifffile needs the optional imagecodecs package for LZW and JPEG, which are
+    common in Photoshop and Lightroom exports. OpenCV decodes those itself.
+    """
+    try:
+        img = np.asarray(tifffile.imread(file_path))
+        if img.size == 0:  # a truncated file yields an empty array
+            raise OSError("no image data, the file may be truncated")
+        return img
+    except ValueError as error:
+        if "imagecodecs" not in str(error):
+            raise
+        img = cv2.imdecode(np.fromfile(file_path, dtype=np.uint8),
+                           cv2.IMREAD_UNCHANGED)
+        if img is None:
+            raise
+    if img.ndim == 3 and img.shape[2] in (3, 4):
+        img = img[:, :, [2, 1, 0, 3][:img.shape[2]]].copy()
+    return img
+
+
 def load_img(file_path: str) -> Optional[np.ndarray]:
     """ Using OpenCV API to load a single image from the given path.
     
@@ -43,6 +86,7 @@ def load_img(file_path: str) -> Optional[np.ndarray]:
         But the image fails to be loaded, an error will be logged, and `None` will be returned under such condition.
     """
     try:
+        file_path = os.fspath(file_path)
         # suffix check and warning raising
         suffix = file_path.split(".")[-1].lower()
         assert is_support_format(
@@ -63,7 +107,10 @@ def load_img(file_path: str) -> Optional[np.ndarray]:
                 img = cv2.imdecode(np.fromfile(file_path, dtype=np.uint8),
                                    cv2.IMREAD_UNCHANGED)
         elif suffix in ("tif", "tiff"):
-            img = tifffile.imread(file_path)
+            # [原代码] 修改前：
+            # img = tifffile.imread(file_path)
+            # [修改后]
+            img = _read_tiff(file_path)
             if img.ndim == 3:
                 if img.shape[2] == 3:
                     img = img[:, :, ::-1].copy()
@@ -80,23 +127,40 @@ def load_img(file_path: str) -> Optional[np.ndarray]:
                 data = np.asarray(data)
             if isinstance(data, np.ma.MaskedArray):
                 data = data.filled(0)
-            img = np.ascontiguousarray(data)
+            # [原代码] 修改前：
+            # img = np.ascontiguousarray(data)
+            # [修改后]
+            # FITS is big-endian on disk; OpenCV and native kernels need host order.
+            img = np.ascontiguousarray(data, dtype=data.dtype.newbyteorder("="))
+            if img.ndim == 3 and img.shape[0] == 1:
+                img = img[0]
             if img.ndim == 3:
                 # FITS stores color as (C, H, W) — transpose to (H, W, C)
                 if img.shape[0] in (3, 4):
                     img = np.transpose(img, (1, 2, 0))
-                # RGB → BGR to match OpenCV convention
-                if img.shape[2] >= 3:
-                    img = img[:, :, ::-1].copy()
-                    if img.shape[2] == 4:
-                        # 暂时丢弃A维度
-                        img = img[:, :, [2, 1, 0]].copy()
+        # [原代码] 修改前：
+        #         # RGB → BGR to match OpenCV convention
+        #         if img.shape[2] >= 3:
+        #             img = img[:, :, ::-1].copy()
+        #             if img.shape[2] == 4:
+        #                 # 暂时丢弃A维度
+        #                 img = img[:, :, [2, 1, 0]].copy()
+        # else:
+        #     # load images with rawpy
+        #     with rawpy.imread(file_path) as raw:
+        #         img = raw.postprocess(
+        #             output_bps=16,
+        #             output_color=rawpy.rawpy.ColorSpace(4),
+        # [修改后]
+                # RGB(A) → BGR to match OpenCV convention，暂时丢弃A维度
+                if img.shape[2] in (3, 4):
+                    img = img[:, :, [2, 1, 0]].copy()
         else:
             # load images with rawpy
-            with rawpy.imread(file_path) as raw:
+            with open_raw(file_path) as raw:
                 img = raw.postprocess(
                     output_bps=16,
-                    output_color=rawpy.rawpy.ColorSpace(4),
+                    output_color=rawpy.ColorSpace(4),
                     use_camera_wb=True, no_auto_bright=True)  # type: ignore
             # switch RGB to BGR
             img = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
@@ -119,7 +183,34 @@ def load_tiff_preview(
     if not 0 <= low_percentile < high_percentile <= 100:
         raise ValueError("Expected 0 <= low_percentile < high_percentile <= 100")
 
-    image = np.asarray(tifffile.imread(file_path))
+    # [原代码] 修改前：
+    # image = np.asarray(tifffile.imread(file_path))
+    # [修改后]
+    return _to_preview_rgb888(
+        _read_tiff(file_path), low_percentile, high_percentile)
+
+
+def load_fits_preview(
+    file_path: str,
+    low_percentile: float = 0.5,
+    high_percentile: float = 99.5,
+) -> np.ndarray:
+    """Load FITS as RGB888. Signed and float data use the percentile stretch."""
+    image = load_img(file_path)
+    if image is None:
+        raise ValueError(f"Failed to read {file_path}")
+    if image.ndim == 3:
+        image = image[:, :, ::-1]
+    if image.dtype.kind == "i":
+        image = image.astype(np.float32)
+    return _to_preview_rgb888(image, low_percentile, high_percentile)
+
+
+def _to_preview_rgb888(
+    image: np.ndarray,
+    low_percentile: float,
+    high_percentile: float,
+) -> np.ndarray:
     if image.ndim == 2:
         image = image[:, :, None]
     elif image.ndim == 3 and image.shape[-1] not in (1, 3, 4):
@@ -201,8 +292,9 @@ def save_img(filename: str,
     """
     logger.info(f"Saving image to {filename} ...")
     suffix = filename.upper().split(".")[-1]
+    if exif is not None:
+        exif = exif.rendered_copy(img.shape[1], img.shape[0])
 
-    
     is_32bit_tiff = suffix in ["TIF", "TIFF"] and (
         (img.dtype.kind == "u" and img.dtype.itemsize == 4)
         or (img.dtype.kind == "f" and img.dtype.itemsize == 4)
@@ -245,6 +337,59 @@ def save_img(filename: str,
         f.write(image_bytes)
 
 
+def _peek_fits(file_path: str) -> tuple[tuple[int, ...], int]:
+    """Shape and decoded sample size of the first FITS image, headers only.
+
+    Reading ``hdu.data`` through a memory map fails for scaled integers, and
+    unsigned 16-bit FITS always carries BZERO=32768.
+    """
+    image_types = (fits.PrimaryHDU, fits.ImageHDU, fits.CompImageHDU)
+    with fits.open(file_path) as hdul:
+        for hdu in hdul:
+            if not isinstance(hdu, image_types) or len(hdu.shape) < 2:
+                continue
+            header = hdu.header
+            bitpix = header["BITPIX"]
+            dtype_bytes = abs(bitpix) // 8
+            if bitpix > 0:
+                # Integer data stays integer only for the unsigned convention.
+                offset = header.get("BZERO", 0)
+                unsigned = -128 if bitpix == 8 else 2**(bitpix - 1)
+                if (header.get("BSCALE", 1) != 1 or offset not in (0, unsigned)
+                        or "BLANK" in header):
+                    dtype_bytes = 4 if bitpix <= 16 else 8
+            shape = tuple(hdu.shape)
+            # Match load_img: planar color takes precedence, and RGB(A)
+            # always decodes to three BGR channels after discarding alpha.
+            if len(shape) == 3 and shape[0] == 1:
+                shape = shape[1:]
+            elif len(shape) == 3 and shape[0] in (3, 4):
+                shape = (shape[1], shape[2], 3)
+            elif len(shape) == 3 and shape[2] == 4:
+                shape = (*shape[:2], 3)
+            return shape, dtype_bytes
+    raise ValueError(f"peek_shape: no image HDU found in {file_path}")
+
+
+class UnsupportedRawError(ValueError):
+    """当前 LibRaw 不支持该相机型号或 RAW 压缩方式。"""
+
+
+def raw_rendered_size(sizes: rawpy.ImageSizes, *, ignore_orientation=False) -> tuple[int, int]:
+    """Full-resolution LibRaw output after stretching non-square sensor pixels."""
+    width, height = sizes.width, sizes.height
+    aspect = getattr(sizes, 'pixel_aspect', 1.)
+    # LibRaw stretch() rounds to nearest before applying the orientation.
+    # Nikon D1X, for example, has 1324 sensor rows and 2648 rendered rows.
+    if 0 < aspect < 1:
+        height = int(height / aspect + .5)
+    elif aspect > 1:
+        width = int(width * aspect + .5)
+    if not ignore_orientation and sizes.flip & 4:
+        return height, width
+    return width, height
+
+
 def peek_shape(file_path: str) -> tuple[tuple[int, ...], int]:
     """只读文件头，返回 (shape, dtype_bytes)。不做完整解码。
 
@@ -254,7 +399,10 @@ def peek_shape(file_path: str) -> tuple[tuple[int, ...], int]:
         (shape, dtype_bytes): shape 为 (H, W) 或 (H, W, C)，
         dtype_bytes 为每像素每通道字节数。
     """
-    import os
+    # [原代码] 修改前：
+    # import os
+    # [修改后]
+    file_path = os.fspath(file_path)
     if not os.path.isfile(file_path):
         raise FileNotFoundError(f"peek_shape: file not found: {file_path}")
 
@@ -268,33 +416,60 @@ def peek_shape(file_path: str) -> tuple[tuple[int, ...], int]:
             return tuple(page.shape), page.dtype.itemsize
 
     if suffix in ASTRO_SUFFIX:
-        with fits.open(file_path, memmap=True) as hdul:
-            for hdu in hdul:
-                if hdu.data is not None and hdu.data.ndim >= 2:
-                    shape = hdu.data.shape
-                    dtype_bytes = hdu.data.dtype.itemsize
-                    # FITS color is (C, H, W) — report as (H, W, C)
-                    if len(shape) == 3 and shape[0] in (3, 4):
-                        shape = (shape[1], shape[2], shape[0])
-                    return tuple(shape), dtype_bytes
-        raise ValueError(f"peek_shape: no image HDU found in {file_path}")
+    # [原代码] 修改前：
+    #     with fits.open(file_path, memmap=True) as hdul:
+    #         for hdu in hdul:
+    #             if hdu.data is not None and hdu.data.ndim >= 2:
+    #                 shape = hdu.data.shape
+    #                 dtype_bytes = hdu.data.dtype.itemsize
+    #                 # FITS color is (C, H, W) — report as (H, W, C)
+    #                 if len(shape) == 3 and shape[0] in (3, 4):
+    #                     shape = (shape[1], shape[2], shape[0])
+    #                 return tuple(shape), dtype_bytes
+    #     raise ValueError(f"peek_shape: no image HDU found in {file_path}")
+    #
+    # if suffix in RAW_SUFFIX:
+    #     with rawpy.imread(file_path) as raw:
+    #         h = raw.sizes.height
+    #         w = raw.sizes.width
+    #         return (h, w, 3), 2
+    # [修改后]
+        return _peek_fits(file_path)
 
     if suffix in RAW_SUFFIX:
-        with rawpy.imread(file_path) as raw:
-            h = raw.sizes.height
-            w = raw.sizes.width
-            return (h, w, 3), 2
+        try:
+            with open_raw(file_path) as raw:
+                w, h = raw_rendered_size(raw.sizes)
+                return (h, w, 3), 2
+        except rawpy.LibRawFileUnsupportedError as error:
+            raise UnsupportedRawError(
+                f"LibRaw {'.'.join(map(str, rawpy.libraw_version))} does not support "
+                f"this camera or RAW compression: {file_path}") from error
+        except rawpy.LibRawError as error:
+            # rawpy errors derive from Exception only; callers expect ValueError.
+            raise ValueError(f"peek_shape: cannot read {file_path}: {error}") from error
 
     if suffix not in COMMON_SUFFIX and suffix not in NOT_RECOM_SUFFIX:
         raise ValueError(f"peek_shape: unsupported format: {suffix}")
 
     # jpg, png, bmp, etc.
-    img = PIL.Image.open(file_path)
-    w, h = img.size
-    bands = len(img.getbands())
-    mode = img.mode
-    img.close()
-    dtype_bytes = 2 if mode in ("I;16", "I;16B") else 1
+    # [原代码] 修改前：
+    # img = PIL.Image.open(file_path)
+    # w, h = img.size
+    # bands = len(img.getbands())
+    # mode = img.mode
+    # img.close()
+    # dtype_bytes = 2 if mode in ("I;16", "I;16B") else 1
+    # [修改后]
+    with open(file_path, "rb") as stream, PIL.Image.open(stream) as img:
+        w, h = img.size
+        bands = len(img.getbands())
+        dtype_bytes = 2 if img.mode in ("I;16", "I;16B") else 1
+        if img.format == "PNG":
+            # Pillow exposes 16-bit RGB(A) as 8-bit RGB(A). PNG IHDR
+            # stores the native bit depth immediately after width/height.
+            stream.seek(24)
+            dtype_bytes = 2 if stream.read(1) == bytes([16]) else 1
     if bands == 1:
         return (h, w), dtype_bytes
     return (h, w, bands), dtype_bytes
@@ -332,8 +507,19 @@ def analyze_attr(attr_list: list[dict], attr_name: str) -> dict:
 
 
 
+class UnreadableImagesError(ValueError):
+    """输入列表中有文件缺失或无法解析文件头。"""
+
+    def __init__(self, failures: list[tuple[str, Exception]]):
+        self.failures = failures
+        super().__init__("; ".join(f"{fname}: {error}" for fname, error in failures))
+
+
 @time_cost_warpper
-def scan_all_exif(fname_list: list[str]) -> list:
+# [原代码] 修改前：
+# def scan_all_exif(fname_list: list[str]) -> list:
+# [修改后]
+def scan_all_exif(fname_list: list[str], raw_backend: str = "native") -> list:
     """
     快速检查输入，并给出一系列可能会导致叠加任务无法正常进行的风险提示。
     
@@ -351,19 +537,36 @@ def scan_all_exif(fname_list: list[str]) -> list:
 
     Args:
         fname_list (list[str]): 文件名列表
+        raw_backend (str): RAW 解码方式。由 Photoshop 解码时不要求 LibRaw
+            支持该相机，RAW 的尺寸记为 None。
 
     Returns:
         list[dict]: 返回风险提示列表。
+
+    Raises:
+        UnreadableImagesError: 有文件缺失或无法读取，包含全部问题文件。
     """
     def _attrs(fname):
         suffix = fname.rsplit(".", 1)[-1].lower()
         if suffix in SAME_SUFFIX_MAPPING:
             suffix = SAME_SUFFIX_MAPPING[suffix]
+        if raw_backend == "photoshop" and suffix in RAW_SUFFIX and os.path.isfile(fname):
+            return dict(fname=fname, suffix=suffix, size=None, bits=16)
         shape, dtype_bytes = peek_shape(fname)
         size = (shape[1], shape[0])  # (W, H)
         return dict(fname=fname, suffix=suffix, size=size, bits=dtype_bytes * 8)
 
-    attr_list = list(map(_attrs, fname_list))
+    # [原代码] 修改前：
+    # attr_list = list(map(_attrs, fname_list))
+    # [修改后]
+    attr_list, failures = [], []
+    for fname in fname_list:
+        try:
+            attr_list.append(_attrs(fname))
+        except Exception as error:
+            failures.append((fname, error))
+    if failures:
+        raise UnreadableImagesError(failures)
     # 后缀名检查
     suffix_dict = analyze_attr(attr_list, "suffix")
     # 尺寸检查

@@ -1,8 +1,14 @@
+title: "堆栈降噪"
+summary: "把画面不动的序列叠加成一张低噪声图。不对齐星点，星空素材请用 aligned_stack。"
+
 inputs:
   fnames:
     label: "图像文件"
     widget: file_picker
-    accept: ".cr2,.cr3,.arw,.nef,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.gif,.fits"
+    # [原代码] 修改前：
+    # accept: ".cr2,.cr3,.arw,.nef,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.gif,.fits"
+    # [修改后]
+    accept: ".cr2,.cr3,.arw,.srf,.sr2,.arq,.nef,.nrw,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.gif,.fits"
 
 routes:
   stacker:
@@ -32,26 +38,35 @@ configs:
       - { value: "photoshop", label: "Photoshop · Camera Raw（实验性）" }
   photoshop_path:
     hidden: true
+    description: "Photoshop 程序路径"
   int_weight:
     hidden: true
+    description: "用整数累加权重，精度更好也更快"
   enable_exif:
     label: "写入 EXIF"
     description: "在输出文件中保留拍摄参数。关闭后输出不含 EXIF 信息"
     widget: switch
   output_dtype:
     hidden: true
+    description: "输出位深（uint8 / uint16 / uint32 / float32，JPG 只能 uint8）"
   output_filename:
     hidden: true
+    description: "输出图像路径，扩展名决定格式"
   exif_reduce_type:
     hidden: true
+    description: "EXIF 合并方式，只支持 sum（曝光时间累加）"
   loader_type:
     hidden: true
+    description: "加载器类型：img_file_list / img_array，命令行只用前者"
   loader_configs:
     hidden: true
+    description: "加载器附加配置"
   jpg_quality:
     hidden: true
+    description: "JPG 质量，范围 1～100"
   png_compressing:
     hidden: true
+    description: "PNG 压缩级别，范围 1～9"
     
 route_configs:
   "!include": fragments/stacker_route_configs.ui.yaml

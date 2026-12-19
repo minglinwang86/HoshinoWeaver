@@ -34,9 +34,16 @@ class LoadSingleImageOp(BaseOp):
 
     async def _async_execute(self, configs: dict[str, Any]) -> None:
         path = configs['path']
-        result = None
-        if path is not None:
-            result = load_img(path)
+        # [原代码] 修改前：
+        # result = None
+        # if path is not None:
+        #     result = load_img(path)
+        # [修改后]
+        if not path:
+            raise ValueError(f"{self.name}: 未指定图像路径")
+        result = load_img(path)
+        if result is None:
+            raise ValueError(f"{self.name}: 无法读取图像 {path}")
         await self._broadcast_outputs({"result": result})
 
 
@@ -60,10 +67,16 @@ class LoadMaskImageOp(BaseOp):
 
     async def _async_execute(self, configs: dict[str, Any]) -> None:
         mask_name: Optional[str] = configs['path']
-        mask = load_img(mask_name) if mask_name is not None else None
-        if mask is None:
+        # [原代码] 修改前：
+        # mask = load_img(mask_name) if mask_name is not None else None
+        # if mask is None:
+        # [修改后]
+        if not mask_name:
             await self._broadcast_outputs({"result": None})
             return
+        mask = load_img(mask_name)
+        if mask is None:
+            raise ValueError(f"{self.name}: 无法读取遮罩 {mask_name}")
 
         # mask 预处理：归一化，灰度化处理-三通道mask 转换
         mask = cv2.cvtColor(mask, cv2.COLOR_BGR2GRAY) if len(

@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 PROJECT_ROOT = ROOT.parent
 SYSTEM = platform.system()
+MACHINE = platform.machine()
 PACKAGE_DIR = PROJECT_ROOT / "hoshicore" / "_custom_op"
 PRESETS_FILE = ROOT / "CMakePresets.json"
 
@@ -199,6 +200,16 @@ def resolve_toolchain(choice: str) -> tuple[str | None, str | None, dict[str, st
 
 def _render_cmd(cmd: list[str]) -> str:
     return " ".join(cmd)
+
+
+def _metal_enabled(args: argparse.Namespace) -> bool:
+    """Metal is the default on Apple Silicon only.
+
+    The kernels assume unified memory and have never been validated on Intel
+    GPUs. Building them also needs a full Xcode, so Intel Macs opt in with --metal.
+    """
+    return (SYSTEM == "Darwin" and not args.no_metal
+            and (args.metal or MACHINE == "arm64"))
 
 
 def _shared_module_patterns() -> tuple[str, ...]:
@@ -391,9 +402,12 @@ def _cmake_build_commands(
         "HNW_ENABLE_MARCH_NATIVE": "ON" if env.get("HNW_CSRC_ARCH", "0") == "1" else "OFF",
         "HNW_ENABLE_LTO": "ON" if args.lto else "OFF",
         "HNW_ENABLE_CUDA": "ON" if args.cuda else "OFF",
-        "HNW_ENABLE_METAL": (
-            "ON" if SYSTEM == "Darwin" and not args.no_metal else "OFF"
-        ),
+        # [原代码] 修改前：
+        # "HNW_ENABLE_METAL": (
+        #     "ON" if SYSTEM == "Darwin" and not args.no_metal else "OFF"
+        # ),
+        # [修改后]
+        "HNW_ENABLE_METAL": "ON" if _metal_enabled(args) else "OFF",
     }
     if env.get("HNW_CSRC_EXTRA_CFLAGS"):
         cache_vars["HNW_EXTRA_CXX_FLAGS"] = env["HNW_CSRC_EXTRA_CFLAGS"]
@@ -500,7 +514,16 @@ def main() -> int:
         action="store_true",
         help="Disable OpenMP for this build.",
     )
-    parser.add_argument(
+    # [原代码] 修改前：
+    # parser.add_argument(
+    # [修改后]
+    metal_group = parser.add_mutually_exclusive_group()
+    metal_group.add_argument(
+        "--metal",
+        action="store_true",
+        help="Build the Metal extension on Intel Macs too (unvalidated; default on Apple Silicon).",
+    )
+    metal_group.add_argument(
         "--no-metal",
         action="store_true",
         help="Disable the Metal custom-op extension on macOS.",
@@ -570,7 +593,10 @@ def main() -> int:
     print(f"lto={args.lto}")
     print(f"omp_simd={env.get('HNW_CSRC_OMP_SIMD', '0')}")
     print(f"cuda={int(args.cuda)}")
-    print(f"metal={int(SYSTEM == 'Darwin' and not args.no_metal)}")
+    # [原代码] 修改前：
+    # print(f"metal={int(SYSTEM == 'Darwin' and not args.no_metal)}")
+    # [修改后]
+    print(f"metal={int(_metal_enabled(args))}")
     if "HNW_LIBOMP_PREFIX" in env:
         print(f"libomp_prefix={env['HNW_LIBOMP_PREFIX']}")
     if "CUDAHOSTCXX" in env:
@@ -590,7 +616,10 @@ def main() -> int:
     try:
         if args.clean:
             _clean_cmake_outputs(resolved_preset)
-        elif SYSTEM == "Darwin" and args.no_metal:
+        # [原代码] 修改前：
+        # elif SYSTEM == "Darwin" and args.no_metal:
+        # [修改后]
+        elif SYSTEM == "Darwin" and not _metal_enabled(args):
             # CMake stops producing the target, but it does not remove a
             # previously built extension or shader sidecar from the package.
             _clean_metal_outputs()

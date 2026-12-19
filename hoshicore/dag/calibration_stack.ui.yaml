@@ -1,24 +1,39 @@
+title: "校准叠加"
+summary: "先用偏置、暗场、平场校准亮场，再叠加成一张图。不对齐星点。"
+
 inputs:
   light_fnames:
     label: "亮场文件 (Light)"
     description: "待叠加的拍摄原片"
     widget: file_picker
-    accept: ".cr2,.cr3,.arw,.nef,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.gif,.fits"
+    # [原代码] 修改前：
+    # accept: ".cr2,.cr3,.arw,.nef,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.gif,.fits"
+    # [修改后]
+    accept: ".cr2,.cr3,.arw,.srf,.sr2,.arq,.nef,.nrw,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.gif,.fits"
   bias_fnames:
     label: "偏置场文件 (Bias)"
     description: "用于减去传感器读出噪声。需多张，可选"
     widget: file_picker
-    accept: ".cr2,.cr3,.arw,.nef,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.gif,.fits"
+    # [原代码] 修改前：
+    # accept: ".cr2,.cr3,.arw,.nef,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.gif,.fits"
+    # [修改后]
+    accept: ".cr2,.cr3,.arw,.srf,.sr2,.arq,.nef,.nrw,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.gif,.fits"
   dark_fnames:
     label: "暗场文件 (Dark)"
     description: "用于减去暗电流和热噪声。需多张，可选"
     widget: file_picker
-    accept: ".cr2,.cr3,.arw,.nef,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.gif,.fits"
+    # [原代码] 修改前：
+    # accept: ".cr2,.cr3,.arw,.nef,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.gif,.fits"
+    # [修改后]
+    accept: ".cr2,.cr3,.arw,.srf,.sr2,.arq,.nef,.nrw,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.gif,.fits"
   flat_fnames:
     label: "平场文件 (Flat)"
     description: "用于校正暗角和镜头灰尘。需多张，可选"
     widget: file_picker
-    accept: ".cr2,.cr3,.arw,.nef,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.gif,.fits"
+    # [原代码] 修改前：
+    # accept: ".cr2,.cr3,.arw,.nef,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.gif,.fits"
+    # [修改后]
+    accept: ".cr2,.cr3,.arw,.srf,.sr2,.arq,.nef,.nrw,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.gif,.fits"
 
 routes:
   bias_stacker:
@@ -93,25 +108,30 @@ configs:
     widget: switch
   output_dtype:
     hidden: true
+    description: "输出位深（uint8 / uint16 / uint32 / float32，JPG 只能 uint8）"
   output_filename:
     hidden: true
+    description: "输出图像路径，扩展名决定格式"
   bias_master_path:
     label: "Bias 主帧路径"
     description: "选择已有主帧时，指定其文件路径"
     widget: file_picker
     visible_when: { key: "bias_stacker", eq: "master" }
+    required_when: { key: "bias_stacker", eq: "master" }
     accept: ".tif,.tiff,.fits"
   dark_master_path:
     label: "Dark 主帧路径"
     description: "选择已有主帧时，指定其文件路径"
     widget: file_picker
     visible_when: { key: "dark_stacker", eq: "master" }
+    required_when: { key: "dark_stacker", eq: "master" }
     accept: ".tif,.tiff,.fits"
   flat_master_path:
     label: "Flat 主帧路径"
     description: "选择已有主帧时，指定其文件路径"
     widget: file_picker
     visible_when: { key: "flat_stacker", eq: "master" }
+    required_when: { key: "flat_stacker", eq: "master" }
     accept: ".tif,.tiff,.fits"
   enable_exif:
     label: "写入 EXIF"
@@ -119,14 +139,19 @@ configs:
     widget: switch
   exif_reduce_type:
     hidden: true
+    description: "EXIF 合并方式，只支持 sum（曝光时间累加）"
   loader_type:
     hidden: true
+    description: "加载器类型：img_file_list / img_array，命令行只用前者"
   loader_configs:
     hidden: true
+    description: "加载器附加配置"
   jpg_quality:
     hidden: true
+    description: "JPG 质量，范围 1～100"
   png_compressing:
     hidden: true
+    description: "PNG 压缩级别，范围 1～9"
 
 route_configs:
   "!include": fragments/stacker_route_configs.ui.yaml

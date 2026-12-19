@@ -15,6 +15,12 @@ hoshicore 是 HoshinoWeaver (HNW) 的核心计算库，是星空序列图像的�
 
 ---
 
+## 自动化入口
+
+[命令行与 MCP 指南](../skills/hoshinoweaver/SKILL.md)包括预演、后台任务和图像预览示例。入口 `launcher.py` 保持传统 YAML 调用方式，JSON 子命令和可选的 `hoshicore/mcp_server.py` 共用 `hoshicore/engine/service.py`。流程参数来自 `engine/inspect.py`，界面说明读取与输出预设位于 `hoshicore/engine/yaml_loader.py`、`hoshicore/engine/output_presets.py`。
+
+服务层负责参数、路径校验和后台任务。MCP 仅开放内置流程，要求明确的允许目录，并在接收请求与后台执行时禁用调用方提供的程序路径。任务查询和取消核对启动目录集合。开发测试使用 `python -m pytest tests/engine/test_service.py tests/engine/test_mcp_server.py`，完整的协议测试需要可选依赖 `mcp>=2.4,<3`。
+
 ## 1. 架构总览
 
 | 层次 | 目录 | 职责与参考 |
@@ -415,3 +421,9 @@ GitHub Actions 的 Python 3.11/3.12 与平台矩阵、native/NumPy 回退检查�
 - [统一打包入口](./packaging.md)：PyInstaller/Nuitka 后端、公共发行流程与验证。
 - [Norma 小波星点恢复](./norma_wavelet_recovery.md)：全局开关、双图候选过滤比例触发、Bundle 整组一致的检测参数与固定边界内的焦距尺度补偿。
 - [长度广播协议](./length_protocol.md)：`set_length()` / `get_length()` 的传播路径、四层一致检查、新增 Op 契约，以及 9 项已登记缺陷（含 1 项 P0 静默挂死）与加固顺序。
+
+### 尼康和索尼 RAW
+
+素材筛选、目录导入、预览及堆栈共用格式列表。支持尼康 NEF、NRW 和索尼 ARW、SRF、SR2，ARQ 限于读取已合成的像素位移文件。新机身与高效压缩模式请使用[配套的 rawpy 和 LibRaw 构建](packaging.md)，通用依赖包的解码范围可能不同。Intel Mac 继续使用兼容版本。
+
+主程序按显影后的像素比例和方向记录尺寸。RAW 的 16 位读取与 8 位预览均使用传感器数据。遇到原生路径 I/O 错误时，使用 Python 文件流重试原片。若相机的子图目录被 EXIF 读取器拒绝，尝试从标准 TIFF 目录恢复曝光、焦距等字段。保存已显影的 RAW 成品时按实际栅格写入宽高，方向重置为正常，避免竖幅在其他应用里再次旋转。源文件保持原样。

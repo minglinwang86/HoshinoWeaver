@@ -36,6 +36,12 @@ class ImgDataLoaderOp(ParallelBaseOp):
             "default": "native",
             "global": True,
             "description": "RAW 解码方式：native / photoshop",
+        },
+        "on_read_error": {
+            "type": "str",
+            "default": "skip",
+            "global": True,
+            "description": "坏帧处理：skip 跳过并继续 / error 立即报错",
         }
     }
     OUTPUTS: dict[str, Any] = {

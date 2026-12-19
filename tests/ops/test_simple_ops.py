@@ -6,7 +6,11 @@ from loguru import logger
 
 from hoshicore.component.data_container import FloatImage
 from hoshicore.component.queue import RichContextQueue
-from hoshicore.ops.simple_ops import ApplyMaskOp, CalibrationSubtractImageOp
+# [原代码] 修改前：
+# from hoshicore.ops.simple_ops import ApplyMaskOp, CalibrationSubtractImageOp
+# [修改后]
+from hoshicore.ops.simple_ops import (ApplyMaskOp, CalibrationSubtractImageOp,
+                                      LoadMaskImageOp, LoadSingleImageOp)
 
 
 pytestmark = pytest.mark.asyncio
@@ -115,3 +119,28 @@ async def test_apply_mask_passthrough_and_matching_size_do_not_warn():
     assert passthrough[0] is frame
     np.testing.assert_array_equal(results[0], frame)
     assert warnings == []
+
+
+# ── 图像和遮罩加载 ──
+
+async def _run_loader(op_cls, path):
+    op = op_cls("loader")
+    sink = RichContextQueue(maxsize=1)
+    op.outputs["result"].append(sink)
+    await op._async_execute({"path": path})
+    return await asyncio.wait_for(sink.get(), timeout=1)
+
+
+@pytest.mark.parametrize("op_cls", [LoadSingleImageOp, LoadMaskImageOp])
+@pytest.mark.parametrize("name", ["missing.tif", "damaged.tif"])
+async def test_loaders_reject_unreadable_file(tmp_path, op_cls, name):
+    (tmp_path / "damaged.tif").write_bytes(b"not an image")
+    with pytest.raises(ValueError, match=name):
+        await _run_loader(op_cls, str(tmp_path / name))
+
+
+@pytest.mark.parametrize("path", [None, ""])
+async def test_single_image_requires_a_path_but_mask_is_optional(path):
+    with pytest.raises(ValueError, match="未指定图像路径"):
+        await _run_loader(LoadSingleImageOp, path)
+    assert await _run_loader(LoadMaskImageOp, path) is None

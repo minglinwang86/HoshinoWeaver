@@ -13,7 +13,10 @@ avoids re-prompting.
 """
 from __future__ import annotations
 
-from pathlib import Path
+# [原代码] 修改前：
+# from pathlib import Path
+# [修改后]
+import os
 from typing import Any, Callable
 
 from PySide6.QtCore import Qt, Signal
@@ -24,9 +27,15 @@ from PySide6.QtWidgets import (
     QPushButton, QSizePolicy, QSlider, QStyle, QStyleOptionGroupBox, QVBoxLayout, QWidget,
 )
 
-from ui.output_presets import (
+# [原代码] 修改前：
+# from ui.output_presets import (
+#     IMAGE_FORMAT_PRESETS, VIDEO_CODEC_PRESETS, VIDEO_FORMAT_PRESETS,
+#     all_format_keys, detect_format_by_path,
+# [修改后]
+from hoshicore.engine.output_presets import (
     IMAGE_FORMAT_PRESETS, VIDEO_CODEC_PRESETS, VIDEO_FORMAT_PRESETS,
-    all_format_keys, detect_format_by_path,
+    all_format_keys, detect_format_by_path, existing_sequence_outputs,
+    with_format_extension,
 )
 from ui.panel_builder import OutputSpec
 from ui.widgets import ConfigSpec, create_config_row
@@ -293,6 +302,10 @@ class _OutputRegion(QFrame):
             return f"请选择{self.spec.label}路径"
         return None
 
+    def existing_outputs(self) -> list[str]:
+        path = self._path_edit.text()
+        return [path] if os.path.isfile(path) else []
+
     def apply_defaults(self, defaults: dict[str, Any]):
         """Apply output initialization defaults to this region's controls.
 
@@ -359,6 +372,8 @@ class _SequenceOutputRegion(QFrame):
                 on_change=self.changed.emit)
             self._template_edit = row_tpl.findChild(QLineEdit)
             self._template_edit.setPlaceholderText("frame_{index:05d}.png")
+            self._template_edit.editingFinished.connect(
+                lambda: self._template_edit.setText(self._template()))
             outer.addWidget(row_tpl)
 
         # Row 4: dtype selector
@@ -380,15 +395,22 @@ class _SequenceOutputRegion(QFrame):
         return [d for d in preset_dtypes if d in self.spec.dtype_options]
 
     def _on_format_changed(self, fmt: str):
-        # Update template extension if user hasn't manually edited
+        # [原代码] 修改前：
+        # # Update template extension if user hasn't manually edited
+        # if self._template_edit is not None:
+        #     old_text = self._template_edit.text()
+        #     default = self._default_template(fmt)
+        #     # Auto-update only if empty or still matches a default pattern
+        #     if not old_text or self._is_default_template(old_text):
+        #         self._template_edit.blockSignals(True)
+        #         self._template_edit.setText(default)
+        #         self._template_edit.blockSignals(False)
+        # [修改后]
+        # The selected format decides the extension, including custom names
         if self._template_edit is not None:
-            old_text = self._template_edit.text()
-            default = self._default_template(fmt)
-            # Auto-update only if empty or still matches a default pattern
-            if not old_text or self._is_default_template(old_text):
-                self._template_edit.blockSignals(True)
-                self._template_edit.setText(default)
-                self._template_edit.blockSignals(False)
+            self._template_edit.blockSignals(True)
+            self._template_edit.setText(self._template())
+            self._template_edit.blockSignals(False)
 
         if self._dtype_combo is not None:
             current_dtype = self._dtype_combo.currentText()
@@ -415,21 +437,31 @@ class _SequenceOutputRegion(QFrame):
         ext = IMAGE_FORMAT_PRESETS.get(fmt, {}).get("default_ext", ".png")
         return "frame_{index:05d}" + ext
 
-    def _is_default_template(self, text: str) -> bool:
-        for fmt in self._allowed_formats:
-            if text == self._default_template(fmt):
-                return True
-        return False
+    # [原代码] 修改前：
+    # def _is_default_template(self, text: str) -> bool:
+    #     for fmt in self._allowed_formats:
+    #         if text == self._default_template(fmt):
+    #             return True
+    #     return False
+    # [修改后]
+    def _template(self) -> str:
+        """File name template whose extension matches the selected format."""
+        fmt = self._format_combo.currentText()
+        text = self._template_edit.text().strip() if self._template_edit else ""
+        return with_format_extension(text, fmt) if text else self._default_template(fmt)
 
     def collect(self) -> dict[str, Any]:
         result: dict[str, Any] = {}
         result[self.spec.filename_key] = self._dir_edit.text()
         if self.spec.template_key:
-            if self._template_edit and self._template_edit.text():
-                result[self.spec.template_key] = self._template_edit.text()
-            else:
-                result[self.spec.template_key] = self._default_template(
-                    self._format_combo.currentText())
+            # [原代码] 修改前：
+            # if self._template_edit and self._template_edit.text():
+            #     result[self.spec.template_key] = self._template_edit.text()
+            # else:
+            #     result[self.spec.template_key] = self._default_template(
+            #         self._format_combo.currentText())
+            # [修改后]
+            result[self.spec.template_key] = self._template()
         if self._dtype_combo is not None and self.spec.dtype_key:
             dtype = self._dtype_combo.currentText()
             if dtype:
@@ -443,6 +475,10 @@ class _SequenceOutputRegion(QFrame):
         if not self._dir_edit.text():
             return f"请选择{self.spec.label}目录"
         return None
+
+    def existing_outputs(self) -> list[str]:
+        """Files in the output directory that the name template could produce."""
+        return existing_sequence_outputs(self._dir_edit.text(), self._template())
 
     def apply_defaults(self, defaults: dict[str, Any]):
         fmt = defaults.get("output_format")
@@ -510,7 +546,10 @@ class _VideoOutputRegion(QFrame):
         preset = VIDEO_FORMAT_PRESETS[fmt]
         path = self._path_cache.get(fmt)
         if path is None:
-            path = str(Path(old_path).with_suffix(preset["default_ext"])) if old_path else ""
+            # [原代码] 修改前：
+            # path = str(Path(old_path).with_suffix(preset["default_ext"])) if old_path else ""
+            # [修改后]
+            path = with_format_extension(old_path, fmt, VIDEO_FORMAT_PRESETS) if old_path else ""
         self._path_edit.blockSignals(True)
         self._path_edit.setText(path)
         self._path_edit.setPlaceholderText("output" + preset["default_ext"])
@@ -567,10 +606,14 @@ class _VideoOutputRegion(QFrame):
             filters[self._allowed_formats.index(self._current_format)])
         if path:
             fmt = chosen_filter.split(" ", 1)[0] if chosen_filter else self._current_format
-            suffix = VIDEO_FORMAT_PRESETS[fmt]["default_ext"]
-            if Path(path).suffix.lower() != suffix:
-                path = str(Path(path).with_suffix(suffix))
-            self._path_edit.setText(path)
+            # [原代码] 修改前：
+            # suffix = VIDEO_FORMAT_PRESETS[fmt]["default_ext"]
+            # if Path(path).suffix.lower() != suffix:
+            #     path = str(Path(path).with_suffix(suffix))
+            # self._path_edit.setText(path)
+            # [修改后]
+            self._path_edit.setText(
+                with_format_extension(path, fmt, VIDEO_FORMAT_PRESETS))
 
     def _open_result(self):
         if self._result_path:
@@ -597,6 +640,10 @@ class _VideoOutputRegion(QFrame):
         if fmt != self._current_format:
             return f"视频输出文件必须使用 {VIDEO_FORMAT_PRESETS[self._current_format]['default_ext']} 扩展名"
         return None
+
+    def existing_outputs(self) -> list[str]:
+        path = self._path_edit.text()
+        return [path] if os.path.isfile(path) else []
 
     def apply_defaults(self, defaults):
         pass
@@ -710,10 +757,23 @@ class OutputPanel(QWidget):
     def is_ready(self) -> bool:
         return self.missing_reason() is None
 
+    def _active_regions(self) -> list:
+        return [region for region in self._regions
+                if not region.spec.enable_key or
+                self._enable_groups[region.spec.enable_key].isChecked()]
+
+    def existing_outputs(self) -> list[str]:
+        """Existing files that the enabled outputs may overwrite."""
+        return [path for region in self._active_regions()
+                for path in region.existing_outputs()]
+
     def missing_reason(self) -> str | None:
-        active = [region for region in self._regions
-                  if not region.spec.enable_key or
-                  self._enable_groups[region.spec.enable_key].isChecked()]
+        # [原代码] 修改前：
+        # active = [region for region in self._regions
+        #           if not region.spec.enable_key or
+        #           self._enable_groups[region.spec.enable_key].isChecked()]
+        # [修改后]
+        active = self._active_regions()
         if self._regions and not active:
             return "请至少选择一种输出"
         for region in active:

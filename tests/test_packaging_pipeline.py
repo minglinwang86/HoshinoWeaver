@@ -192,6 +192,9 @@ def test_manifest_keeps_data_and_native_binaries_separate(tmp_path, monkeypatch)
     (tmp_path / "hoshicore/_custom_op").mkdir()
     (tmp_path / "hoshicore/default_settings.yaml").write_text("settings")
     (tmp_path / "LICENSE").write_text("license")
+    guide = tmp_path / "skills/hoshinoweaver/SKILL.md"
+    guide.parent.mkdir(parents=True)
+    guide.write_text("usage")
     icon = tmp_path / "ui/icons/mask_editor.svg"
     icon.parent.mkdir(parents=True)
     icon.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
@@ -208,6 +211,7 @@ def test_manifest_keeps_data_and_native_binaries_separate(tmp_path, monkeypatch)
         assert manifest.custom_op_dlls == ((dll,) if native else ())
         assert not any(path.suffix == ".dll" for path, _ in manifest.data_files)
         assert (tmp_path / "LICENSE", "LICENSE") in manifest.data_files
+        assert (guide, "skills/hoshinoweaver/SKILL.md") in manifest.data_files
         assert (icon, "ui/icons/mask_editor.svg") in manifest.data_files
         for name in ('mask_visible.svg', 'mask_hidden.svg'):
             assert (icon.parent / name, f'ui/icons/{name}') in manifest.data_files

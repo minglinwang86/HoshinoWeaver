@@ -1,0 +1,20 @@
+name: Build rawpy with the release LibRaw snapshot
+description: Build and install a native rawpy wheel for the active Python interpreter
+inputs:
+  wheel-directory:
+    description: Optional directory to retain the built wheel
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - if: runner.os == 'macOS'
+      shell: bash
+      env:
+        HNW_RAWPY_WHEEL_DIR: ${{ inputs.wheel-directory }}
+      run: bash "$GITHUB_ACTION_PATH/build-macos.sh"
+    - if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        HNW_RAWPY_WHEEL_DIR: ${{ inputs.wheel-directory }}
+      run: '& "$env:GITHUB_ACTION_PATH/build-windows.ps1"'

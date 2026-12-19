@@ -68,6 +68,89 @@ async def test_yaml_defaults_reach_preflight_and_execution(
     assert result["preflight_configs"]["window_size"] == sky_window
 
 
+DAG_DIR = Path(__file__).resolve().parents[2] / "hoshicore" / "dag"
+
+
+def _write_frames(folder, count, shape=(20, 30, 3)):
+    paths = []
+    for index in range(count):
+        path = folder / f"{folder.name}_{count}_{index}.tif"
+        tifffile.imwrite(path, np.full(shape, 1000 + index, dtype=np.uint16))
+        paths.append(str(path))
+    return paths
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("configs, message", [
+    ({}, "align_base"), ({"align_mode.simple.align_base": None}, "未指定图像路径")])
+async def test_simple_alignment_names_the_missing_reference(tmp_path, configs, message):
+    import hoshicore.engine.wiring as wiring
+
+    with pytest.raises(Exception) as excinfo:
+        await wiring.run_from_yaml(
+            str(DAG_DIR / "aligned_stack.meta.yaml"),
+            {"fnames": _write_frames(tmp_path, 2)},
+            {"output_filename": str(tmp_path / "out.tif"), **configs},
+            progress=False, route_choices={"align_mode": "simple"})
+    root = getattr(excinfo.value, "root_cause", excinfo.value)
+    assert isinstance(root, ValueError) and message in str(root)
+
+
+@pytest.mark.asyncio
+async def test_simple_alignment_receives_the_fallback_focal_length(tmp_path, monkeypatch):
+    import hoshicore.engine.wiring as wiring
+    from hoshicore.engine.registry import REGISTERED_OP
+
+    resolved = []
+
+    async def capture_run(dag, inputs, configs, *args, **kwargs):
+        resolved.extend(
+            _resolve_node_configs(node, configs, REGISTERED_OP[node["op"]])
+            for node in dag.nodes.values() if node["op"] == "StarAlignmentOp")
+        return {}
+
+    monkeypatch.setattr(wiring, "run_dag", capture_run)
+    frames = _write_frames(tmp_path, 2)
+    await wiring.run_from_yaml(
+        str(DAG_DIR / "aligned_stack.meta.yaml"), {"fnames": frames},
+        {"output_filename": str(tmp_path / "out.tif"),
+         "align_mode.simple.align_base": frames[0],
+         "align_mode.simple.fallback_focal_equiv_mm": 35.0},
+        progress=False, route_choices={"align_mode": "simple"})
+    assert [item["fallback_focal_equiv_mm"] for item in resolved] == [35.0]
+
+
+@pytest.mark.asyncio
+async def test_calibration_stack_estimates_each_sequence(tmp_path, monkeypatch):
+    """暗场只有 2 张时不按 6 张亮场估算；亮场不叫 fnames 也要参与预检和分块规划。"""
+    import hoshicore.engine.wiring as wiring
+
+    captured = {}
+    original = wiring.plan_runtime
+
+    def capture_plan(*args, preflight_report, **kwargs):
+        plan = original(*args, preflight_report=preflight_report, **kwargs)
+        captured.update(report=preflight_report, plan=plan)
+        return plan
+
+    async def skip_run(*args, **kwargs):
+        return {}
+
+    monkeypatch.setattr(wiring, "plan_runtime", capture_plan)
+    monkeypatch.setattr(wiring, "run_dag", skip_run)
+    monkeypatch.setattr(wiring, "_load_default_settings",
+                        lambda: {"buffer_mode": "disk", "runtime_planner": True})
+    await wiring.run_from_yaml(
+        str(DAG_DIR / "calibration_stack.meta.yaml"),
+        {"light_fnames": _write_frames(tmp_path, 6),
+         "dark_fnames": _write_frames(tmp_path, 2)},
+        {"output_filename": str(tmp_path / "out.tif")}, progress=False,
+        route_choices={"dark_stacker": "median", "main_stacker": "median"})
+    frame_bytes = 20 * 30 * 3 * 2
+    assert captured["report"].estimate.peak_disk_bytes == (6 + 2) * frame_bytes
+    assert captured["plan"].config_overrides["chunk_rows"] > 0
+
+
 class _FixedMemOp(BaseOp):
     @classmethod
     def estimate_resources(cls, configs, frame_bytes, n_frames,

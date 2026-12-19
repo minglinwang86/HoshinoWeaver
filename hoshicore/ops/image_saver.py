@@ -15,6 +15,44 @@ from ..engine.registry import register_op
 from .base import BaseOp, ParallelBaseOp
 
 
+IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".tif", ".tiff")
+# Windows 会把冒号后的内容写进隐藏的数据流，看起来像文件丢失。
+_ILLEGAL_CHARS = set('<>:"|?*') if os.name == "nt" else set()
+
+
+def validate_image_output(filename: str) -> None:
+    """在处理开始前检查单张图的输出路径，避免算完才发现无法保存。"""
+    if not str(filename).lower().endswith(IMAGE_SUFFIXES):
+        raise ValueError(
+            f"不支持的输出格式：{filename}，可用扩展名：{'、'.join(IMAGE_SUFFIXES)}")
+    folder = os.path.dirname(os.path.abspath(filename))
+    if not os.path.isdir(folder):
+        raise FileNotFoundError(f"输出目录不存在：{folder}")
+    if os.path.isdir(filename):
+        raise IsADirectoryError(f"输出路径是一个目录：{filename}")
+    if _ILLEGAL_CHARS & set(os.path.basename(filename)):
+        raise ValueError(f"输出文件名包含系统禁止的字符：{filename}")
+
+
+def validate_output_template(template: str, *, has_frame_index: bool) -> str:
+    """试着生成一个文件名，检查序列文件名模板；返回该示例文件名。"""
+    try:
+        name = _format_output_path(
+            template, 0, 1, frame_index=0 if has_frame_index else None)
+    except (AttributeError, LookupError, TypeError, ValueError) as error:
+        raise ValueError(
+            f"文件名模板无效：{template}（{error}）。"
+            "只能使用 {index} 和 {frame_index}，例如 frame_{index:05d}.png") from error
+    if not name.lower().endswith(IMAGE_SUFFIXES):
+        raise ValueError(
+            f"不支持的输出格式：{template}，可用扩展名：{'、'.join(IMAGE_SUFFIXES)}")
+    if ({'{', '}'} | _ILLEGAL_CHARS) & set(name):
+        raise ValueError(
+            f"文件名模板无效：{template}。只能使用 {{index}} 和 {{frame_index}} "
+            "占位符，且不能包含系统禁止的字符")
+    return name
+
+
 @register_op()
 class ImageSaveOp(BaseOp):
     """图像保存算子：将图像写入磁盘，可选写入 EXIF 和色彩配置。

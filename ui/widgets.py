@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import dataclasses
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Any, Callable
 
 from PySide6.QtCore import QLocale, Qt, Signal
@@ -13,7 +14,10 @@ from PySide6.QtWidgets import (
     QSizePolicy, QSlider, QSpinBox, QVBoxLayout, QWidget,
 )
 
-from ui.UILibs import DoubleSlider
+# [原代码] 修改前：
+# from ui.UILibs import DoubleSlider
+# [修改后]
+from ui.UILibs import DoubleSlider, image_dialog_patterns
 from ui.styles import COMBOBOX_STYLE, LABEL_STYLE, LINEEDIT_STYLE, TEXT_INPUT_STYLE
 from ui.transforms import apply_inverse
 
@@ -237,9 +241,13 @@ def create_config_row(
 
         def _browse():
             accept = spec.accept or ""
+            patterns = image_dialog_patterns(s.strip().lstrip('.') for s in accept.split(',') if s.strip())
             path, _ = QFileDialog.getOpenFileName(
                 row, spec.label or "选择文件", "",
-                f"支持的文件 (*{' *'.join(accept.split(','))} );;全部文件 (*)" if accept else "全部文件 (*)")
+                # [原代码] 修改前：
+                # f"支持的文件 (*{' *'.join(accept.split(','))} );;全部文件 (*)" if accept else "全部文件 (*)")
+                # [修改后]
+                f"支持的文件 ({patterns});;全部文件 (*)" if accept else "全部文件 (*)")
             if path:
                 line.setText(path)
                 clear_btn.setEnabled(True)
@@ -469,17 +477,30 @@ def _make_slider(
     """Create a QSlider + value label for int/float config."""
     is_float = spec.type == "float"
     step = spec.step if spec.step else (0.1 if is_float else 1)
-    multiplier = int(1.0 / step) if step < 1 else 1
+    # [原代码] 修改前：
+    # multiplier = int(1.0 / step) if step < 1 else 1
+    # [修改后]
+    multiplier = round(1.0 / step) if step < 1 else 1
+    decimals = max(2, -Decimal(str(step)).as_tuple().exponent)
 
     mn = spec.min if spec.min is not None else 0
     mx = spec.max if spec.max is not None else 100
     default = spec.default if spec.default is not None else mn
 
     slider = QSlider(Qt.Horizontal, parent)
-    slider.setMinimum(int(mn * multiplier))
-    slider.setMaximum(int(mx * multiplier))
-    slider.setSingleStep(int(step * multiplier))
-    slider.setValue(int(default * multiplier))
+    # [原代码] 修改前：
+    # slider.setMinimum(int(mn * multiplier))
+    # slider.setMaximum(int(mx * multiplier))
+    # slider.setSingleStep(int(step * multiplier))
+    # slider.setValue(int(default * multiplier))
+    # [修改后]
+    # round(), not int(): 1.345 * 200 may fall just below the intended tick
+    low, high = round(mn * multiplier), round(mx * multiplier)
+    unit = max(1, round(step * multiplier))
+    slider.setMinimum(low)
+    slider.setMaximum(high)
+    slider.setSingleStep(unit)
+    slider.setValue(round(default * multiplier))
     slider.setMinimumWidth(40)
 
     val_label = QLabel(parent)
@@ -487,10 +508,18 @@ def _make_slider(
     val_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
 
     def _update_label(v):
-        quant_v = round((v - mn) / step) * step + mn
-        slider.setValue(quant_v)
+        # [原代码] 修改前：
+        # quant_v = round((v - mn) / step) * step + mn
+        # slider.setValue(quant_v)
+        # if is_float:
+        #     val_label.setText(f"{quant_v / multiplier:.2f}")
+        # [修改后]
+        quant_v = low + min(round((v - low) / unit), (high - low) // unit) * unit
+        if quant_v != v:
+            slider.setValue(quant_v)  # re-enters with the snapped value
+            return
         if is_float:
-            val_label.setText(f"{quant_v / multiplier:.2f}")
+            val_label.setText(f"{quant_v / multiplier:.{decimals}f}")
         else:
             val_label.setText(str(quant_v))
         if on_change:
@@ -504,7 +533,10 @@ def _make_slider(
         return v / multiplier if is_float else v
 
     def setter(val):
-        slider.setValue(int(val * multiplier) if is_float else int(val))
+        # [原代码] 修改前：
+        # slider.setValue(int(val * multiplier) if is_float else int(val))
+        # [修改后]
+        slider.setValue(round(val * multiplier) if is_float else int(val))
 
     return slider, val_label, getter, setter
 

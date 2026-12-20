@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (QFrame, QLabel, QLayout, QScrollArea,
 from ui.styles import GROUP_BOX_STYLE, GROUP_HEADER_STYLE
 from ui.widgets import (ConfigSpec, RouteOptionSpec, RouteSpec,
                         create_config_row, create_route_selector)
-from ui.yaml_loader import load_ui_yaml
+from hoshicore.engine.yaml_loader import load_ui_yaml
 from ui.mask_target import MaskTarget
 
 # ─── PanelSchema ─────────────────────────────────────────────────────────────
@@ -89,7 +89,7 @@ class PanelSchema:
                 _resolve(specs)
 
     def _parse_outputs(self, ui: dict, meta: dict | None = None):
-        from ui.output_presets import IMAGE_FORMAT_PRESETS, VIDEO_FORMAT_PRESETS
+        from hoshicore.engine.output_presets import IMAGE_FORMAT_PRESETS, VIDEO_FORMAT_PRESETS
         meta_configs = (meta or {}).get("configs", {})
         for entry in ui.get("outputs", []) or []:
             if not isinstance(entry, dict) or "filename_key" not in entry:

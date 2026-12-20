@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
     QPushButton, QSizePolicy, QSlider, QStyle, QStyleOptionGroupBox, QVBoxLayout, QWidget,
 )
 
-from ui.output_presets import (
+from hoshicore.engine.output_presets import (
     IMAGE_FORMAT_PRESETS, VIDEO_CODEC_PRESETS, VIDEO_FORMAT_PRESETS,
     all_format_keys, detect_format_by_path,
 )

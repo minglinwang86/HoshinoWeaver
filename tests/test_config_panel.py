@@ -160,7 +160,7 @@ def test_optional_video_output_panel(qt_app, workflow):
 
 @pytest.mark.parametrize("workflow", ["timelapse_startrail", "norma_bundle_window"])
 def test_video_container_selection_updates_paths_and_preserves_encoder_values(qt_app, workflow, monkeypatch):
-    from ui.output_presets import VIDEO_FORMAT_PRESETS
+    from hoshicore.engine.output_presets import VIDEO_FORMAT_PRESETS
 
     pipeline = Path(__file__).resolve().parents[1] / "hoshicore/dag" / f"{workflow}.meta.yaml"
     schema = PanelSchema.from_yaml(pipeline, pipeline.with_name(f"{workflow}.ui.yaml"))

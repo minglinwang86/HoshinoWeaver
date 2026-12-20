@@ -18,6 +18,16 @@ HoshinoWeaver (织此星辰, HNW) 是一个为天文摄影设计的通用图像�
 
 ## 功能一览
 
+### AI 助手与 MCP
+
+从检查素材、制作天空蒙版，到对齐叠加、星轨合成和延时输出，现在可以用自然语言安排这些步骤。比如，你可以告诉助手
+
+> 检查昨晚的星空连拍，先告诉我有没有坏片和输出冲突。以第一张为参考，对齐后做均值叠加，保留原片。
+
+助手通过本机命令行或可选的 MCP 服务调用程序。任务由本机处理，可先预演，再查看进度和成品。使用原来的图形界面无需配置 AI 服务。
+
+[Agent 适配版发行说明](docs/agent_release.md) · [接入 AI 助手、配置 MCP 与示例](docs/agent.md)
+
 ### 星轨叠加
 
 将多张连续拍摄的图像合成为一张完整星轨照片。
@@ -96,6 +106,8 @@ HoshinoWeaver (织此星辰, HNW) 是一个为天文摄影设计的通用图像�
 
 - 至少需要 Python >= 3.10 的环境。
 - 在项目目录下运行 `pip install -r requirements.txt` 安装依赖包。
+- macOS 需先运行 `brew install inih brotli gettext`，`pyexiv2` 依赖这些库；缺少时程序仍可启动，但不读写 EXIF 和色彩配置文件。
+- Intel Mac 需要 macOS 14 或更高版本和 Python 3.11–3.13。依赖会自动选用仍提供 Intel 安装包的最后版本（`onnxruntime` 1.23.2、`rawpy` 0.25.1）。
 - 运行 `python "HoshinoWeaver desktop.py"` 启动图形界面，或运行 `python launcher.py --help` 查看 CLI 的运行参数。
 - 项目包含可选的 C++/CUDA 加速算子，可以通过 `python csrc/build_ops.py` 构建加速算子。无编译环境时会自动回退到 NumPy 实现。
 
@@ -123,6 +135,12 @@ python launcher.py <pipeline.yaml> --inspect
 ```
 
 `--inspect` 仅显示工作流参数 schema 后退出，不启动处理。
+
+#### JSON 命令与 AI 助手
+
+用 `python launcher.py workflows` 列出流程，`python launcher.py schema startrail` 查询请求格式。先用 `plan --request request.json` 核对输出和预检，再用 `run --request request.json --detach` 后台运行。通过 `jobs status 任务编号` 确认最终结果。
+
+[操作指南](skills/hoshinoweaver/SKILL.md)提供完整示例、路径授权、预览及本机 MCP 配置。MCP 是可选依赖，使用 `python launcher.py mcp --allow-root 允许目录` 启动。
 
 ## 技术特性
 
@@ -163,3 +181,6 @@ python launcher.py <pipeline.yaml> --inspect
 ## Stargazers
 
 [![Stargazers over time](https://starchart.cc/S-T-A-R-Laboratory/HoshinoWeaver.svg?variant=adaptive)](https://starchart.cc/S-T-A-R-Laboratory/HoshinoWeaver)
+
+## 开发版接口与更新
+

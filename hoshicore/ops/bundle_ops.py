@@ -15,12 +15,14 @@ from ..component.data_container import FloatImage
 from ..component.merger import MaxMerger, MeanMerger
 from ..component.norma.bundle import (BAAlignmentPlan, BundleAdjustmentError,
                                       BundleFrame, FrameAlignmentStatus,
+                                      FocalLengthUnknownError,
                                       build_bundle_plan, estimate_edge_count)
 from ..component.norma.bundle_window import (BundleWindowSpec,
                                              build_bundle_window_schedule,
                                              build_identity_window_schedule,
                                              build_identity_window_spec)
-from ..component.norma.frame_align import (CameraInitializationPolicy,
+from ..component.norma.frame_align import (ESTIMATED_CAMERA_SOURCES,
+                                           CameraInitializationPolicy,
                                            build_camera_candidate,
                                            prepare_spatial_mask,
                                            remap_image_with_mask)
@@ -28,7 +30,7 @@ from ..component.norma.geometry_view import StarDetectionCache
 from ..component.norma.wavelet_recovery import (
     RECOVERY_PROBE_FRAMES, select_wavelet_recovery)
 from ..component.norma.intrinsics_from_exif import lens_type_from_exif
-from ..component.queue import StreamExhausted
+from ..component.queue import CancellationError, StreamExhausted
 from ..engine.registry import register_op
 from .base import BaseOp, FilterBaseOp
 
@@ -467,6 +469,13 @@ class BundleAdjustmentOp(BaseOp):
                 f"(camera source: "
                 f"{getattr(shared_candidate, 'init_source', 'unknown')}); set "
                 f"camera_setup_mode='manual' to use it")
+        init_source = getattr(shared_candidate, "init_source", None)
+        if init_source in ESTIMATED_CAMERA_SOURCES:
+            logger.warning(
+                f"{self.name}: no usable focal length in EXIF, starting from an estimated "
+                f"{shared_candidate.camera.intrinsics.focal_length_mm:.0f} mm (35 mm equivalent); "
+                f"set camera_setup_mode='manual' with focal_length_mm and crop_factor "
+                f"if alignment fails")
         reference_shape = reference_array_shape[:2]
         if any(shape[:2] != reference_shape
                for _, _, shape, _ in observations):
@@ -501,7 +510,12 @@ class BundleAdjustmentOp(BaseOp):
                 edge_topology=edge_topology,
                 max_pair_offset=max_pair_offset,
                 max_nfev=configs.get("max_nfev", 2000))
-        except BundleAdjustmentError:
+        except BundleAdjustmentError as exc:
+            if init_source in ESTIMATED_CAMERA_SOURCES:
+                raise FocalLengthUnknownError(
+                    shared_candidate.camera.intrinsics.focal_length_mm, str(exc)) from exc
+            raise
+        except CancellationError:
             raise
         except Exception as exc:
             raise BundleAdjustmentError(f"sequence BA failed: {exc}") from exc
@@ -642,8 +656,10 @@ class BundleReferenceRemapOp(FilterBaseOp):
             raise ValueError(
                 "second image load length differs from AlignmentPlan: "
                 f"got {seen_count}, expected {len(plan.frames)}")
-        await self._broadcast_outputs({
-            "remap_report": BundleRemapReport(tuple(reports))})
+        report = BundleRemapReport(tuple(reports))
+        logger.bind(remap_report=report).info(
+            "{}: remapped {}/{} frames", self.name, sum(r.emitted for r in reports), seen_count)
+        await self._broadcast_outputs({"remap_report": report})
         if self.length is not None:
             self.tracker.close_bar(self.name)
 

@@ -115,7 +115,8 @@ CUDA 构建：
 python csrc/build_ops.py --cuda --cc /usr/bin/gcc --cxx /usr/bin/g++
 ```
 
-macOS 默认构建 OpenMP `_C`、Metal `_metal` 和项目 shader library；无需单独开关：
+Apple Silicon 默认构建 OpenMP `_C`、Metal `_metal` 和项目 shader library，无需单独开关。
+Intel Mac 默认只构建 OpenMP `_C`，不需要完整 Xcode：
 
 ```bash
 python csrc/build_ops.py --compiler clang
@@ -162,6 +163,8 @@ CI 使用同一入口。
   关闭 OpenMP
 - `--no-metal`
   在 macOS 上显式关闭独立 Metal extension；其他平台始终关闭
+- `--metal`
+  在 Intel Mac 上也构建 Metal extension；kernel 未在 Intel GPU 上验证，仅供测试
 - `--march-native`
   启用本机 CPU 指令集优化；只建议本机 benchmark 使用
 - `--lto`

@@ -3,30 +3,129 @@
 '''
 
 import asyncio
+import json
 import os
 import re
+import shlex
+import subprocess
 from pathlib import Path
 
 from typing import Any
 
+import rawpy
 from loguru import logger
-from PySide6.QtCore import QPoint, QSize, Qt, Slot
+from PySide6.QtCore import QPoint, QSize, Qt, QTimer, Slot
 from PySide6.QtGui import QCursor, QIcon
 from PySide6.QtWidgets import (QDialog, QFileDialog, QHBoxLayout, QMainWindow,
                                QMenu, QMessageBox, QPushButton, QTreeWidgetItem,
                                QWidget)
 from qasync import asyncSlot
 
-from hoshicore.component.image_io import scan_all_exif
+from hoshicore.component.image_io import (UnreadableImagesError,
+                                          UnsupportedRawError, scan_all_exif)
+from hoshicore.component.utils import (
+    ASTRO_SUFFIX, COMMON_SUFFIX, NOT_RECOM_SUFFIX, RAW_SUFFIX, is_support_format,
+)
 # 导入Core接口
 from hoshicore.engine.executor import DAGExecutionError
 from hoshicore.engine.preflight import PreflightAction, CheckResult
+from hoshicore.engine.launcher_inputs import _dir_to_file_list
 from hoshicore.engine.wiring import run_from_yaml
 # 导入图标资源
 from ui import resource
 # 导入自定义组件
-from ui.UILibs import CategoryDialog, ClickableLabel, exifCheckDialog
+from ui.UILibs import CategoryDialog, ClickableLabel, exifCheckDialog, image_dialog_patterns
 from ui.progress_tracker import QtSignalTracker
+
+
+def _natural_key(path: str) -> list:
+    """按目录和文件名自然排序：IMG_2 排在 IMG_10 之前。"""
+    p = Path(path)
+    return [[int(token) if i % 2 else token
+             for i, token in enumerate(re.split(r'(\d+)', part.lower()))]
+            for part in (p.parent.as_posix(), p.name)]
+
+
+def _find_folder_images(folder_path: str) -> tuple[list[str], list[str]]:
+    """返回（该文件夹内的图像，子文件夹内的图像），均已排序。
+
+    忽略隐藏文件，包括 macOS 在外置存储上生成的 ``._*`` 伴生文件。
+    """
+    direct: list[str] = []
+    nested: list[str] = []
+    for depth, (root, dirs, files) in enumerate(os.walk(folder_path)):
+        dirs[:] = [name for name in dirs if not name.startswith('.')]
+        found = nested if depth else direct
+        found.extend(Path(root, name).as_posix() for name in files
+                     if not name.startswith('.') and is_support_format(name))
+    return sorted(direct, key=_natural_key), sorted(nested, key=_natural_key)
+
+
+def _describe_read_error(path: str, error: Exception) -> str:
+    """用户能看懂的读取失败原因。"""
+    if isinstance(error, FileNotFoundError):
+        return '文件不存在'
+    if not is_support_format(path):
+        return '不是支持的图像格式'
+    if isinstance(error, (UnsupportedRawError, rawpy.LibRawFileUnsupportedError)):
+        return '当前 RAW 解码库不支持该相机型号或压缩方式'
+    return '无法读取，可能已损坏'
+
+
+def _quote_arg(arg: str, windows: bool) -> str:
+    """按平台给一个命令行参数加引号。"""
+    if not windows:
+        return shlex.join([arg])
+    quoted = subprocess.list2cmdline([arg])
+    # list2cmdline 只在有空格时加引号，& < > 等字符在终端里另有含义，也要引起来
+    if not quoted.startswith('"') and re.search(r'[^\w.:\\/=+-]', quoted):
+        tail = len(quoted) - len(quoted.rstrip('\\'))
+        quoted = '"' + quoted + '\\' * tail + '"'
+    return quoted
+
+
+def _cli_input_value(value: Any) -> str:
+    """输入对应的命令行写法：单个文件、目录，或提示用户自备清单文件。"""
+    if not isinstance(value, (list, tuple)):
+        return str(value)
+    if len(value) == 1:
+        return str(value[0])
+
+    def normalized(paths):
+        return [os.path.normcase(os.path.normpath(p)) for p in paths]
+
+    parent = os.path.dirname(value[0]) if value else ''
+    try:
+        # 顺序也要一致：渐入渐出、延时等流程的结果取决于帧序
+        if parent and normalized(_dir_to_file_list(parent)) == normalized(value):
+            return parent
+    except OSError:
+        pass
+    return f'@<清单文件：每行一个图片路径，共 {len(value)} 张>'
+
+
+def _cli_config_value(value: Any) -> str:
+    if value is None or isinstance(value, (bool, dict, list, tuple)):
+        return json.dumps(value, ensure_ascii=False)
+    return str(value)
+
+
+def _equivalent_command_line(
+    yaml_path: str,
+    global_inputs: dict[str, Any],
+    global_configs: dict[str, Any],
+    route_choices: dict[str, str],
+    windows: bool = os.name == 'nt',
+) -> str:
+    """与界面当前设置等价的 launcher 命令，可直接粘贴到终端（Windows 为 cmd）。"""
+    args = ['python', 'launcher.py', str(yaml_path)]
+    for k, v in route_choices.items():
+        args += ['--route', f'{k}={v}']
+    for k, v in global_inputs.items():
+        args += ['--input', f'{k}={_cli_input_value(v)}']
+    for k, v in global_configs.items():
+        args += ['--config', f'{k}={_cli_config_value(v)}']
+    return ' '.join(_quote_arg(arg, windows) for arg in args)
 
 
 def _format_exception_chain(exc: BaseException) -> str:
@@ -67,13 +166,16 @@ def _gui_preflight_callback(result: CheckResult) -> PreflightAction:
         label = ("应用修复并继续（问题仍可能存在）"
                  if result.still_problematic_after_fix else "应用建议")
         btn_apply = msg.addButton(label, QMessageBox.AcceptRole)
-    btn_ignore = msg.addButton("忽略并继续", QMessageBox.RejectRole)
-    msg.addButton("中止", QMessageBox.DestructiveRole)
+    btn_ignore = msg.addButton("忽略并继续", QMessageBox.DestructiveRole)
+    btn_abort = msg.addButton("中止", QMessageBox.RejectRole)
+    # Esc 和关闭按钮必须中止任务，不能等同于忽略警告。
+    msg.setEscapeButton(btn_abort)
+    msg.setDefaultButton(btn_apply or btn_abort)
 
     msg.exec()
     clicked = msg.clickedButton()
 
-    if clicked == btn_apply:
+    if btn_apply is not None and clicked == btn_apply:
         return "apply"
     elif clicked == btn_ignore:
         return "ignore"
@@ -218,42 +320,26 @@ class SlotHandler(QMainWindow):
             self.window._status_n['status'] = f'任务完成'
         self.update_status_display()
 
+    def _step_preview(self, step, img_list=None):
+        """预览当前类别中相邻的图像；没有当前图像或已到边界时不动作。"""
+        category, current_img = self.window._preview_img
+        if not category:
+            return
+        if img_list is None:
+            img_list = self.window._input_files[category]
+        if current_img not in img_list:
+            return
+        index = img_list.index(current_img) + step
+        if 0 <= index < len(img_list):
+            self.view_file(file_path=img_list[index], category=category)
+
     @Slot()
     def view_next_img(self, img_list=None):
-        category = self.window._preview_img[0]
-        current_img = self.window._preview_img[1]
-        if category == '':
-            pass
-        else:
-            if img_list is None:
-                img_list = self.window._input_files[category]
-            flag = False
-            if current_img == self.window._input_files[category][-1]:
-                pass
-            elif category is not None:
-                for img in img_list:
-                    if flag:
-                        self.view_file(file_path=img, category=category)
-                        break
-                    elif img == current_img:
-                        flag = True
+        self._step_preview(1, img_list)
 
     @Slot()
     def view_pre_img(self, img_list=None):
-        category = self.window._preview_img[0]
-        current_img = self.window._preview_img[1]
-        pre_img = None
-        if img_list is None:
-            img_list = self.window._input_files[category]
-        if current_img == self.window._input_files[category][0]:
-            pass
-        elif category is not None:
-            for img in img_list:
-                if img == current_img:
-                    self.view_file(file_path=pre_img, category=category)
-                    break
-                else:
-                    pre_img = img
+        self._step_preview(-1, img_list)
 
     @Slot()
     def add_folder(self, category=None):
@@ -294,16 +380,20 @@ class SlotHandler(QMainWindow):
         file_dialog = QFileDialog(self,
                                   caption=f'添加{"星空图像" if category == "亮场" else category}')
         file_dialog.setFileMode(QFileDialog.ExistingFiles)
+        raw = image_dialog_patterns(RAW_SUFFIX)
+        common = image_dialog_patterns(COMMON_SUFFIX)
+        other = image_dialog_patterns([*NOT_RECOM_SUFFIX, *ASTRO_SUFFIX])
         file_dialog.setNameFilters([
-            '全部支持文件(*.cr2 *.cr3 *.arw *.nef *.dng *.rw2 *.orf *.raf *.tiff *.tif *.jpeg *.jpg *.png *.bmp *.gif *.fits)',
-            'RAW文件(*.cr2 *.cr3 *.arw *.nef *.dng *.rw2 *.orf *.raf)', 'tif文件(*.tiff *.tif)',
-            'jpg文件(*.jpeg *.jpg)', 'png文件(*.png)', '其它图片文件(*.bmp *.gif *.fits)'
+            f'全部支持文件({raw} {common} {other})', f'RAW文件({raw})',
+            'tif文件(*.tiff *.tif)', 'jpg文件(*.jpeg *.jpg)', 'png文件(*.png)',
+            f'其它图片文件({other})',
         ])
         
         if file_dialog.exec_() == QDialog.Accepted:
-            file_paths = [
-                url.toLocalFile() for url in file_dialog.selectedUrls()
-            ]
+            # 系统对话框返回的顺序与点选方式有关，渐入渐出和延时依赖正确的帧序。
+            file_paths = sorted(
+                (url.toLocalFile() for url in file_dialog.selectedUrls()),
+                key=_natural_key)
             for file_path in file_paths:
                 # 如果文件路径已存在，不允许重复添加
                 if file_path not in self.window._input_files[category]:
@@ -402,20 +492,30 @@ class SlotHandler(QMainWindow):
     @Slot()
     def add_file_to_tree_from_floder(self, folder_path, category):
         # 从文件夹添加所有符合格式的文件
-        for root, _, files in os.walk(folder_path):
-            for file in files:
-                # 按支持的文件类型进行过滤
-                if re.search(
-                        r'\.((cr2)|(cr3)|(arw)|(nef)|(dng)|(rw2)|(orf)|(raf)|(tiff)|(tif)|(jpeg)|(jpg)|(png)|(bmp)|(gif)|(fits))$',
-                        file.lower()):
-                    file_path = '%s/%s' % (root, file)
-                    file_path = file_path.replace('\\', '/')
-                    # 不允许重复添加
-                    if file_path not in self.window._input_files[category]:
-                        self.add_file_to_tree(file_path.replace('\\', '/'),
-                                              category)
-                    else:
-                        pass
+        file_paths, nested = _find_folder_images(folder_path)
+        if not file_paths:
+            file_paths = nested
+        elif nested:
+            # 子文件夹里可能是之前的输出，不能不加询问地混入
+            box = QMessageBox(self.window)
+            box.setIcon(QMessageBox.Question)
+            box.setWindowTitle('添加文件夹')
+            box.setText(f'该文件夹内有 {len(file_paths)} 张图像，'
+                        f'子文件夹内还有 {len(nested)} 张。')
+            current_only = box.addButton('仅添加该文件夹', QMessageBox.AcceptRole)
+            everything = box.addButton('包含子文件夹', QMessageBox.YesRole)
+            cancel = box.addButton('取消', QMessageBox.RejectRole)
+            box.setDefaultButton(current_only)
+            box.setEscapeButton(cancel)
+            box.exec()
+            if box.clickedButton() == everything:
+                file_paths = file_paths + nested
+            elif box.clickedButton() != current_only:
+                return
+        for file_path in file_paths:
+            # 不允许重复添加
+            if file_path not in self.window._input_files[category]:
+                self.add_file_to_tree(file_path, category)
         self.detect_status()
 
     @Slot()
@@ -450,9 +550,9 @@ class SlotHandler(QMainWindow):
                     self.view_pre_img(img_list=temp)
                 else:
                     self.view_file()
-            elif self.window._input_files[category][
-                    0] == self.window._preview_img[
-                        1] and category == self.window._preview_img[0]:
+            elif (self.window._input_files[category]
+                  and self.window._preview_img
+                  == [category, self.window._input_files[category][0]]):
                 # 如果删除后显示图片变成事实上的第一张，设置pre img按钮不再可点击
                 self.window.view_pre_img.setStyleSheet(
                     "#view_pre_img:pressed {padding-bottom: 5px;}")
@@ -468,7 +568,14 @@ class SlotHandler(QMainWindow):
             self.window.view_pre_img.hover_size = QSize(0, 0)
         elif file_path:
             self.window._preview_img = [category, file_path]
-            self.window.img_view_label.initImg(file_path)
+            try:
+                self.window.img_view_label.initImg(file_path)
+            except Exception as e:
+                # 预览失败不影响文件列表，也不能让已完成的任务变成失败
+                logger.warning(f"无法预览 {file_path}: {type(e).__name__}: {e}")
+                self.window.img_view_label.clear()
+                self.window.star_trial_tips.setText(
+                    f'无法预览 {Path(file_path).name}：{_describe_read_error(file_path, e)}')
             if category is None:
                 # 如果不传入类别 即不是从文件列表选项卡点进去的，隐藏左右按钮
                 self.window.view_next_img.hover_size = QSize(0, 0)
@@ -537,7 +644,15 @@ class SlotHandler(QMainWindow):
         else:
             continue_flag = True
             # 调用检查api
-            exif_check_result = scan_all_exif(self.window._input_files['亮场'])
+            try:
+                exif_check_result = scan_all_exif(
+                    self.window._input_files['亮场'],
+                    self.window.config_panel.collect_configs().get(
+                        'raw_backend', 'native'))
+            except UnreadableImagesError as e:
+                logger.error(f"输入图像无法读取: {e}")
+                self._show_unreadable_images(e.failures)
+                return
             # print(exif_check_result)
             if all([
                     True if item['other_dist'] == [] else False
@@ -551,6 +666,8 @@ class SlotHandler(QMainWindow):
                 else:
                     continue_flag = False
             if continue_flag:
+                continue_flag = self._confirm_overwrite()
+            if continue_flag:
                 self.window._status_n['status'] = '处理中'
                 self.update_status_display()
                 # self.display_star_trail_tips('正在叠加>>>>',color='red')
@@ -558,6 +675,56 @@ class SlotHandler(QMainWindow):
                     "#star_trail_process_bar {background-color: rgba(2, 53, 57,50);}"
                 )
                 self.window._task = asyncio.create_task(self.start_task())
+
+    def _show_unreadable_images(self, failures):
+        """提示缺失或损坏的输入文件。"""
+        shown = [
+            f'{Path(path).name}（{_describe_read_error(path, error)}）'
+            for path, error in failures[:8]]
+        if len(failures) > len(shown):
+            shown.append(f'…… 共 {len(failures)} 个文件')
+        box = QMessageBox(self.window)
+        box.setIcon(QMessageBox.Warning)
+        box.setWindowTitle('无法开始处理')
+        text = ('以下图像无法读取，请从列表移除或恢复文件后重试：\n\n'
+                + '\n'.join(shown))
+        if any(isinstance(error, UnsupportedRawError) for _, error in failures):
+            text += ('\n\n不支持的 RAW 可以先转换为 DNG 或 TIFF，'
+                     '有“RAW 解码方式”选项的模式也可以改用 Photoshop。')
+        box.setText(text)
+        box.setDetailedText('\n'.join(
+            f'{path}: {type(error).__name__}: {error}' for path, error in failures))
+        box.exec()
+
+    def _confirm_overwrite(self) -> bool:
+        """已有同名输出时要求确认，避免静默覆盖上次的结果。"""
+        existing = self.window.output_panel.existing_outputs()
+        if not existing:
+            return True
+        box = QMessageBox(self.window)
+        box.setIcon(QMessageBox.Warning)
+        box.setWindowTitle('输出文件已存在')
+        more = f'\n…… 共 {len(existing)} 个文件' if len(existing) > 3 else ''
+        box.setText('继续处理可能会覆盖以下文件：\n\n'
+                    + '\n'.join(existing[:3]) + more)
+        overwrite = box.addButton('覆盖', QMessageBox.AcceptRole)
+        cancel = box.addButton('取消', QMessageBox.RejectRole)
+        box.setDefaultButton(cancel)
+        box.setEscapeButton(cancel)
+        box.exec()
+        return box.clickedButton() == overwrite
+
+    def confirm_stop_and_close(self) -> bool:
+        box = QMessageBox(self.window)
+        box.setIcon(QMessageBox.Warning)
+        box.setWindowTitle('任务仍在进行')
+        box.setText('正在处理图像，退出会停止当前任务，未完成的结果不会保存。')
+        stop = box.addButton('停止并退出', QMessageBox.DestructiveRole)
+        stay = box.addButton('继续处理', QMessageBox.RejectRole)
+        box.setDefaultButton(stay)
+        box.setEscapeButton(stay)
+        box.exec()
+        return box.clickedButton() == stop
 
     async def start_task(self):
         # 清空预览
@@ -570,8 +737,8 @@ class SlotHandler(QMainWindow):
 
         # 创建 Qt 进度追踪器并连接信号
         qt_tracker = QtSignalTracker()
+        # finished 在失败和取消时也会触发，因此 100% 只由成功分支设置
         qt_tracker.progress_updated.connect(self.update_progress_bar)
-        qt_tracker.finished.connect(lambda: self.update_progress_bar(100, ''))
 
         # 创建取消事件，供 cancel_task 触发
         self.window._cancel_event = asyncio.Event()
@@ -591,21 +758,8 @@ class SlotHandler(QMainWindow):
             self.window._last_output_path = global_configs.get("video_output_filename", "")
 
         try:
-            cli_parts = ["python launcher.py", f'"{yaml_path}"']
-            for k, v in route_choices.items():
-                cli_parts.append(f"--route {k}={v}")
-            for k, v in global_inputs.items():
-                if isinstance(v, list) and v:
-                    parent = os.path.dirname(v[0])
-                    if all(os.path.dirname(f) == parent for f in v):
-                        cli_parts.append(f'--input {k}="{parent}"')
-                    else:
-                        cli_parts.append(f"--input {k}=<{len(v)} files>")
-                else:
-                    cli_parts.append(f'--input {k}="{v}"')
-            for k, v in global_configs.items():
-                cli_parts.append(f"--config {k}={v}")
-            logger.info("Equivalent command line:\n  " + " \\\n    ".join(cli_parts))
+            logger.info("Equivalent command line:\n  " + _equivalent_command_line(
+                yaml_path, global_inputs, global_configs, route_choices))
             results = await run_from_yaml(yaml_path,
                                 global_inputs,
                                 global_configs,
@@ -634,11 +788,13 @@ class SlotHandler(QMainWindow):
             self.window.output_panel.set_video_result(video)
             if video and not output_path:
                 self.window._last_output_path = video["path"]
+            self.update_progress_bar(100)
             self.window._status = 'successed'
             self.window._status_n['status'] = '任务完成'
             self.window._status_n['tips_2'] = ''
         except asyncio.CancelledError:
             self.view_file(file_path='')
+            self.window.star_trail_process_bar.setValue(0)
             self.window._status = 'cancelled'
             self.window._status_n['status'] = '任务取消'
             self.window._status_n['tips'] = '已停止叠加'
@@ -646,14 +802,7 @@ class SlotHandler(QMainWindow):
         except DAGExecutionError as e:
             logger.error(
                 f"任务执行失败: 节点 '{e.root_node}': {e.root_cause}")
-            self.window.status_text.setStyleSheet(
-                "#status_text {color:rgba(200,0,0,200)}")
-            self.window.star_trial_tips.setStyleSheet(
-                "#star_trial_tips {color:rgba(200,0,0,200)}")
-            self.view_file(file_path='')
-            self.window._status = 'failed'
-            self.window._status_n['tips_2'] = ''
-            self.window._status_n['status'] = '任务失败'
+            self._mark_failed()
             msg_box = QMessageBox(self.window)
             msg_box.setIcon(QMessageBox.Critical)
             msg_box.setWindowTitle("任务失败")
@@ -681,14 +830,7 @@ class SlotHandler(QMainWindow):
             import traceback
             logger.error("异常链:\n" + _format_exception_chain(e))
             logger.error("异常栈:\n" + traceback.format_exc())
-            self.window.status_text.setStyleSheet(
-                "#status_text {color:rgba(200,0,0,200)}")
-            self.window.star_trial_tips.setStyleSheet(
-                "#star_trial_tips {color:rgba(200,0,0,200)}")
-            self.view_file(file_path='')
-            self.window._status = 'failed'
-            self.window._status_n['tips_2'] = ''
-            self.window._status_n['status'] = '任务失败'
+            self._mark_failed()
             root = e.__cause__ if e.__cause__ is not None else e
             msg_box = QMessageBox(self.window)
             msg_box.setIcon(QMessageBox.Critical)
@@ -702,6 +844,16 @@ class SlotHandler(QMainWindow):
             self._set_start_btn_stop_mode(False)
             self.set_widget_handleable(handleable=True)
             self.update_status_display()
+            if getattr(self.window, '_close_after_task', False):
+                QTimer.singleShot(0, self.window.close)
+
+    def _mark_failed(self):
+        self.view_file(file_path='')
+        self.window.star_trail_process_bar.setValue(0)
+        self.window._status = 'failed'
+        self.window._status_n.update(
+            status='任务失败', tips='处理失败，请根据错误说明检查后重试', tips_2='')
+        self.update_status_display()
 
     def _set_start_btn_stop_mode(self, stop: bool):
         btn = self.window.btn_star_trail_start
@@ -751,7 +903,7 @@ class SlotHandler(QMainWindow):
         elif menu_text == '添加文件夹':
             self.add_folder(category=categore)
         elif menu_text == '预览':
-            self.view_file(menu_item._file_path)
+            self.view_file(menu_item._file_path, menu_item._category)
         elif menu_text == '从列表删除':
             selected_img_items = self.window.star_trail_file_tree.selectedItems(
             )
@@ -896,10 +1048,12 @@ class SlotHandler(QMainWindow):
         self.update_status_display()
 
     def update_status_display(self):
+        color = ('rgba(200,0,0,200)' if self.window._status_n['status'] == '任务失败'
+                 else 'rgba(20,20,20,220)')
         self.window.status_text.setStyleSheet(
-            "#status_text {color:  rgba(20,20,20,220);}")
+            f"#status_text {{color: {color};}}")
         self.window.star_trial_tips.setStyleSheet(
-            "#star_trial_tips {color:  rgba(20,20,20,220);}")
+            f"#star_trial_tips {{color: {color};}}")
         self.window.status_text.setText(self.window._status_n['status'])
         self.window.star_trial_tips.setText(self.window._status_n['tips'])
         self.window.status_icon.setToolTip(self.window._status_n['status'])

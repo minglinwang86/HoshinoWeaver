@@ -1,9 +1,12 @@
+title: "对齐叠加"
+summary: "先对齐星点再叠加成一张低噪声星空图。给出天空遮罩时，地面单独叠加后再合成。"
+
 inputs:
   fnames:
     label: "图像文件"
     description: "同一场景拍摄的序列。直接对齐逐帧独立配准；联合对齐需整段序列由同一相机拍摄。"
     widget: file_picker
-    accept: ".cr2,.cr3,.arw,.nef,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.gif,.fits"
+    accept: ".cr2,.cr3,.arw,.srf,.sr2,.arq,.nef,.nrw,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.gif,.fits"
 
 routes:
   align_mode:
@@ -65,10 +68,13 @@ routes:
 configs:
   remap_map_scale:
     hidden: true
+    description: "重映射网格的分辨率比例，越小越快"
   distortion:
     hidden: true
+    description: "手动畸变系数列表"
   int_weight:
     hidden: true
+    description: "用整数累加权重，精度更好也更快"
   mask:
     label: "天空遮罩"
     description: "为天空部分施加蒙版，仅允许白色区域参与对齐和叠加。"
@@ -80,22 +86,31 @@ configs:
     widget: switch
   loader_type:
     hidden: true
+    description: "加载器类型：img_file_list / img_array，命令行只用前者"
   loader_configs:
     hidden: true
+    description: "加载器附加配置"
   exif_reduce_type:
     hidden: true
+    description: "EXIF 合并方式，只支持 sum（曝光时间累加）"
   output_filename:
     hidden: true
+    description: "输出图像路径，扩展名决定格式"
   output_dtype:
     hidden: true
+    description: "输出位深（uint8 / uint16 / uint32 / float32，JPG 只能 uint8）"
   jpg_quality:
     hidden: true
+    description: "JPG 质量，范围 1～100"
   png_compressing:
     hidden: true
+    description: "PNG 压缩级别，范围 1～9"
   star_detection_mode:
     hidden: true
+    description: "星点检测策略：auto / native_relaxed / contour"
   star_detection_recovery:
     hidden: true
+    description: "自动恢复变形星点"
 
 route_configs:
   "!include": fragments/stacker_route_configs.ui.yaml
@@ -105,7 +120,7 @@ route_configs:
       label: "对齐基准帧"
       description: "对齐的参考图像，可来自序列外部。"
       widget: file_picker
-      accept: ".cr2,.cr3,.arw,.nef,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.gif,.fits"
+      accept: ".cr2,.cr3,.arw,.srf,.sr2,.arq,.nef,.nrw,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.gif,.fits"
       visible_when: { key: "align_mode", eq: "simple" }
     align_method:
       label: "对齐方式"
@@ -129,10 +144,13 @@ route_configs:
         - { value: "separate", label: "指定不同相机" }
     same_camera:
       hidden: true
+      description: "参考帧与输入帧是否同一相机"
     matching_path:
       hidden: true
+      description: "星点匹配路径，默认 asterism"
     guided_refine:
       hidden: true
+      description: "畸变校正路径的二次精化"
     ref_lens_type:
       label: "参考帧镜头类型"
       description: "显式指定参考帧投影模型；留空时尝试从参考帧 EXIF 推断。"
@@ -196,6 +214,7 @@ route_configs:
       widget: switch
     fallback_focal_equiv_mm:
       hidden: true
+      description: "没有 EXIF 焦距时使用的 35mm 等效焦距"
 
   # ── 联合对齐（align_mode: bundle）专属 ──
   bundle:
@@ -233,8 +252,10 @@ route_configs:
       widget: switch
     pair_offsets:
       hidden: true
+      description: "联合对齐时配对的帧间隔"
     max_pairs_per_edge:
       hidden: true
+      description: "每对帧最多使用的星点对数"
     edge_topology:
       label: "建边拓扑"
       description: "稠密：为 pair_offsets 中每个间隔连接全部符合位置的帧对，边数随间隔数线性增长。多尺度：稀疏交错起点的多尺度拓扑，边数恒定在约 2 倍帧数附近，帧数较多时求解显著更快，但长距离约束更稀疏。"
@@ -245,6 +266,7 @@ route_configs:
       hidden: true
     max_pair_offset:
       hidden: true
+      description: "最大配对帧间隔"
     lens_type:
       label: "镜头类型"
       description: "自动时从 EXIF 推断；EXIF 不完整时请明确选择标准镜头或鱼眼。"
@@ -275,6 +297,7 @@ route_configs:
       max: 4.0
     fallback_focal_equiv_mm:
       hidden: true
+      description: "没有 EXIF 焦距时使用的 35mm 等效焦距"
 layout:
   groups:
     - name: "天地分离"

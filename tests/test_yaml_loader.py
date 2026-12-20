@@ -1,10 +1,10 @@
-"""Tests for ui.yaml_loader: !include + deep-merge override."""
+"""Tests for hoshicore.engine.yaml_loader: !include + deep-merge override."""
 import textwrap
 from pathlib import Path
 
 import pytest
 
-from ui.yaml_loader import load_ui_yaml, _deep_merge
+from hoshicore.engine.yaml_loader import load_ui_yaml, _deep_merge
 
 
 @pytest.fixture

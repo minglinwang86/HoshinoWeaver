@@ -22,6 +22,7 @@ configs:
   src_lens_type:     { type: str,  default: null }
   focal_length_mm:   { type: float, default: null }
   crop_factor:       { type: float, default: 1.0 }
+  fallback_focal_equiv_mm: { type: float, default: 20.0 }
   allow_large_principal_point_offset: { type: bool, default: false }
 
 nodes:
@@ -76,6 +77,7 @@ nodes:
       src_lens_type: configs.src_lens_type
       focal_length_mm: configs.focal_length_mm
       crop_factor: configs.crop_factor
+      fallback_focal_equiv_mm: configs.fallback_focal_equiv_mm
       allow_large_principal_point_offset: configs.allow_large_principal_point_offset
     outputs:
       result: { type: sequence }

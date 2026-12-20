@@ -1,17 +1,21 @@
-name: Package macOS arm64 (Nuitka)
+name: Package macOS (Nuitka)
 
 on:
   workflow_dispatch:
     inputs:
-      ffmpeg_url:
-        description: 'HTTPS URL of an independent macOS arm64 FFmpeg ZIP (one ffmpeg binary)'
-        default: 'https://www.osxexperts.net/ffmpeg902arm.zip'
+      arch:
+        description: 'Target architecture: arm64 (Apple Silicon) or x86_64 (Intel)'
+        default: arm64
         required: true
+        type: choice
+        options: [arm64, x86_64]
+      ffmpeg_url:
+        description: 'HTTPS URL of an independent FFmpeg ZIP for that architecture (empty: arm64 default)'
+        required: false
         type: string
       ffmpeg_sha256:
-        description: 'SHA256 of the FFmpeg ZIP, obtained from a trusted source'
-        default: '4597f0f3a397cc0027bfd03dc4dd9c3066be15943cc788370846b4305d178bcb'
-        required: true
+        description: 'SHA256 of the FFmpeg ZIP, obtained from a trusted source (empty: arm64 default)'
+        required: false
         type: string
 
 permissions:
@@ -19,11 +23,12 @@ permissions:
 
 jobs:
   package:
-    runs-on: macos-15
+    runs-on: ${{ inputs.arch == 'x86_64' && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 180
     env:
-      FFMPEG_URL: ${{ inputs.ffmpeg_url }}
-      FFMPEG_SHA256: ${{ inputs.ffmpeg_sha256 }}
+      TARGET_ARCH: ${{ inputs.arch }}
+      FFMPEG_URL: ${{ inputs.ffmpeg_url || (inputs.arch == 'arm64' && 'https://www.osxexperts.net/ffmpeg902arm.zip' || '') }}
+      FFMPEG_SHA256: ${{ inputs.ffmpeg_sha256 || (inputs.arch == 'arm64' && '4597f0f3a397cc0027bfd03dc4dd9c3066be15943cc788370846b4305d178bcb' || '') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,7 +37,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-          architecture: arm64
+          architecture: ${{ inputs.arch == 'x86_64' && 'x64' || 'arm64' }}
           cache: pip
           cache-dependency-path: |
             requirements.txt
@@ -45,16 +50,46 @@ jobs:
           python - <<'PY'
           import os, platform, re
           from urllib.parse import urlsplit
-          assert platform.machine() == 'arm64', 'Requires native arm64 Python'
+          target = os.environ['TARGET_ARCH']
+          assert platform.machine() == target, f'Requires native {target} Python'
+          assert os.environ['FFMPEG_URL'], f'ffmpeg_url and ffmpeg_sha256 are required for {target}'
           assert urlsplit(os.environ['FFMPEG_URL']).scheme == 'https', 'Requires HTTPS'
           assert re.fullmatch(r'[0-9a-fA-F]{64}', os.environ['FFMPEG_SHA256']), 'Invalid SHA256'
           PY
 
-      - name: Install build and runtime dependencies
+      - name: Install system build dependencies
         run: |
-          brew install libomp inih brotli jpeg-turbo ccache
+          brew install libomp inih brotli gettext jpeg-turbo ccache
           python -m pip install --upgrade pip
+          python -m pip install "numpy>=2.4.0"
+
+      # Intel macOS keeps the compatible rawpy 0.25.1 wheel from requirements.txt.
+      - name: Build and install rawpy with LibRaw snapshot
+        if: inputs.arch == 'arm64'
+        uses: ./.github/actions/build-rawpy
+
+      - name: Install project dependencies
+        run: |
           python -m pip install -r requirements.txt -r requirements-dev.txt -r csrc/requirements.txt
+          python -m pip check
+
+      - name: Verify rawpy after dependency resolution
+        if: inputs.arch == 'arm64'
+        run: |
+          python - <<'PY'
+          import os, subprocess
+          from pathlib import Path
+          import rawpy
+          print(rawpy.__version__, rawpy.libraw_version_compiled, rawpy.libraw_version, rawpy.flags)
+          assert rawpy.libraw_version_compiled == rawpy.libraw_version == (0, 23, 0)
+          package = Path(rawpy.__file__).parent
+          for pattern in ('_rawpy*.so', 'libraw_r*.dylib'):
+              libraries = list(package.glob(pattern))
+              assert libraries, f'Missing {pattern} in {package}'
+              for library in libraries:
+                  subprocess.run(['lipo', str(library), '-verify_arch', os.environ['TARGET_ARCH']], check=True)
+                  subprocess.run(['otool', '-L', str(library)], check=True)
+          PY
 
       - name: Check pyexiv2 native dependencies before compilation
         run: |
@@ -97,7 +132,7 @@ jobs:
               'url': os.environ['FFMPEG_URL'], 'sha256': digest,
           }, indent=2), encoding='utf-8')
           PY
-          lipo external/ffmpeg -verify_arch arm64
+          lipo external/ffmpeg -verify_arch "$TARGET_ARCH"
           otool -L external/ffmpeg
           python - <<'PY'
           import subprocess
@@ -110,7 +145,8 @@ jobs:
           external/ffmpeg -version > external/ffmpeg-version.txt
           external/ffmpeg -L > external/ffmpeg-license.txt
 
-      - name: Build OpenMP and Metal custom ops
+      # build_ops.py enables Metal on Apple Silicon only.
+      - name: Build custom ops
         run: python csrc/build_ops.py --compiler clang
 
       - name: Record native video library dependencies
@@ -163,7 +199,7 @@ jobs:
                          stdout=(release / 'build-requirements.txt').open('w'))
           dest = Path('artifacts')
           dest.mkdir(exist_ok=True)
-          archive = dest / f'HoshinoWeaver_macos-arm64_{VERSION}_nuitka.tar.gz'
+          archive = dest / f'HoshinoWeaver_macos-{os.environ["TARGET_ARCH"]}_{VERSION}_nuitka.tar.gz'
           with tarfile.open(archive, 'w:gz', dereference=False) as tar:
               tar.add(release, arcname=release.name)
           digest = hashlib.sha256(archive.read_bytes()).hexdigest()
@@ -174,7 +210,7 @@ jobs:
       - name: Upload release archive
         uses: actions/upload-artifact@v4
         with:
-          name: HoshinoWeaver-macos-arm64-nuitka
+          name: HoshinoWeaver-macos-${{ inputs.arch }}-nuitka
           path: artifacts/*
           if-no-files-found: error
           compression-level: 0
@@ -184,7 +220,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: macos-arm64-nuitka-diagnostics
+          name: macos-${{ inputs.arch }}-nuitka-diagnostics
           path: |
             build/nuitka/commands.json
             build/nuitka/*report.xml

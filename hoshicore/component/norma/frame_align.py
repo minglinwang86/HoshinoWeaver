@@ -163,6 +163,10 @@ def build_camera(
     return CameraModel(intrinsics=intrinsics, distortion=dist)
 
 
+# Camera sources that mean neither the photos nor the user supplied a focal length.
+ESTIMATED_CAMERA_SOURCES = frozenset({"fallback_focal", "fisheye_estimate"})
+
+
 def _camera_init_source(
     exif_tags: Optional[dict[str, str]],
     img_shape: tuple,

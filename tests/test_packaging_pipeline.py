@@ -1,6 +1,8 @@
 from pathlib import Path
 from types import SimpleNamespace
 import importlib
+import os
+import sys
 import zipfile
 
 import pytest
@@ -54,6 +56,27 @@ def test_common_pipeline_verifies_before_replacing_and_writes_root_zip(tmp_path,
         assert zipped.namelist() == ["launcher"]
         assert zipped.read("launcher") == b"new CLI"
     assert not list(final.parent.glob(".package-*"))
+
+
+def test_build_stops_before_compiling_when_mcp_sdk_is_missing(tmp_path, monkeypatch):
+    prepare_pipeline(monkeypatch)
+    monkeypatch.setattr(common.importlib.util, "find_spec", lambda name: None)
+    events = []
+    with pytest.raises(RuntimeError, match="mcp SDK"):
+        common.run_packaging(common.BuildOptions(root=tmp_path), fake_backend(events))
+    assert events == []
+    assert not (tmp_path / "dist").exists()
+
+
+def test_mcp_check_talks_to_the_real_server_and_reports_failures(tmp_path):
+    pytest.importorskip("mcp")
+    env = dict(os.environ)
+    command = [sys.executable, str(common.ROOT / "launcher.py"), "mcp"]
+    common.verify_mcp(command, "diagnose", tmp_path, env)
+    with pytest.raises(RuntimeError, match="no_such_tool"):
+        common.verify_mcp(command, "no_such_tool", tmp_path, env)
+    with pytest.raises(RuntimeError, match="Packaged MCP server failed"):
+        common.verify_mcp([sys.executable, "-c", "raise SystemExit(1)"], "diagnose", tmp_path, env)
 
 
 def test_failed_verification_keeps_existing_release_and_cleans_stage(tmp_path, monkeypatch):
@@ -192,6 +215,9 @@ def test_manifest_keeps_data_and_native_binaries_separate(tmp_path, monkeypatch)
     (tmp_path / "hoshicore/_custom_op").mkdir()
     (tmp_path / "hoshicore/default_settings.yaml").write_text("settings")
     (tmp_path / "LICENSE").write_text("license")
+    guide = tmp_path / "skills/hoshinoweaver/SKILL.md"
+    guide.parent.mkdir(parents=True)
+    guide.write_text("usage")
     icon = tmp_path / "ui/icons/mask_editor.svg"
     icon.parent.mkdir(parents=True)
     icon.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
@@ -208,6 +234,7 @@ def test_manifest_keeps_data_and_native_binaries_separate(tmp_path, monkeypatch)
         assert manifest.custom_op_dlls == ((dll,) if native else ())
         assert not any(path.suffix == ".dll" for path, _ in manifest.data_files)
         assert (tmp_path / "LICENSE", "LICENSE") in manifest.data_files
+        assert (guide, "skills/hoshinoweaver/SKILL.md") in manifest.data_files
         assert (icon, "ui/icons/mask_editor.svg") in manifest.data_files
         for name in ('mask_visible.svg', 'mask_hidden.svg'):
             assert (icon.parent / name, f'ui/icons/{name}') in manifest.data_files

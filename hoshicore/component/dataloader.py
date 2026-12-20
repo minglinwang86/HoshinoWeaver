@@ -8,7 +8,7 @@ import numpy as np
 from loguru import logger
 from numpy.typing import NDArray
 
-from .image_io import load_img
+from .image_io import UnreadableImagesError, load_img
 from .exif import read_exif_data
 from .queue import RichContextQueue
 from .utils import COMMON_SUFFIX, NOT_RECOM_SUFFIX, RAW_SUFFIX, is_support_format
@@ -74,14 +74,20 @@ class ImgFileListLoader(BaseLoader):
         self.raw_backend = config.get('raw_backend', 'native')
         if self.raw_backend not in ('native', 'photoshop'):
             raise ValueError(f'Unsupported RAW backend: {self.raw_backend}')
+        self.on_read_error = (config.get('configs') or {}).get('on_read_error', config.get('on_read_error', 'skip'))
+        if self.on_read_error not in ('skip', 'error'):
+            raise ValueError(f'Unsupported on_read_error: {self.on_read_error}')
 
     def _uses_photoshop(self, item):
         return (self.raw_backend == 'photoshop'
                 and Path(item).suffix.lower().lstrip('.') in RAW_SUFFIX)
 
     def _load_frame(self, item, with_exif):
-        return load_img(
-            os.fspath(item)), read_exif_data(item) if with_exif else None
+        image = load_img(os.fspath(item))
+        if image is None and self.on_read_error == 'error':
+            raise UnreadableImagesError(
+                [(os.fspath(item), ValueError('cannot be decoded'))])
+        return image, read_exif_data(item) if with_exif and image is not None else None
 
     def load(self, item: str):
         if self._uses_photoshop(item):

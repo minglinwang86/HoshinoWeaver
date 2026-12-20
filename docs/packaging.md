@@ -72,6 +72,11 @@ PyInstaller 在 EXE/COLLECT 阶段压缩；Nuitka 在组装后使用 `--best --l
 与其 UPX 插件的压缩设置对齐，UPX 缺失或拒绝某文件时记录警告。
 UPX 默认关闭，压缩收益和启动开销需实测。
 
+## MCP 依赖
+
+源码用户可以不装 `mcp`，发行包则必须包含它，因为安装包用户无法自行补装。`requirements-dev.txt`
+已列出兼容版本。打包环境缺少该库时，两种后端都会在编译前报错。
+
 ## 模块排除
 
 对于Nuitka，NumPy、SciPy、Astropy、tifffile、Pillow 的 Python 模块及 `ui.resource` 使用`--noinclude-custom-mode=<package>:bytecode` 收集。仍跟踪导入并收集 DLL/数据，现有 `.pyd` 直接收集；`hoshicore` 和其余 UI 代码继续编译。这减少科学库包装层生成的 C 文件及 MSVC 内存压力。
@@ -99,7 +104,8 @@ Astropy 的 units/angles PLY 解析表另外收集为可导入模块和实体 `*
 发行包应使用预生成表，不依赖目录写权限。
 
 发行目录为 `dist/HoshinoWeaver desktop_<平台>_<VERSION>[-debug]/`，
-ZIP 为 `HoshinoWeaver_<平台>_<VERSION>.zip`。两个后端共用命名，
+ZIP 为 `HoshinoWeaver_<平台>_<VERSION>.zip`。macOS 的平台名包含架构，例如
+`macos13+-arm64`、`macos13+-x86_64`；两种架构的包不能互换。两个后端共用命名，
 切换后端构建同版本也需 `--overwrite`。
 
 两种后端先在独立中间目录构建，再组装到 `dist/.package-*`。
@@ -117,6 +123,7 @@ ZIP 为 `HoshinoWeaver_<平台>_<VERSION>.zip`。两个后端共用命名，
 
 - CLI：检查 `--help`、内置 DAG `--inspect`、`_C`（native 包）及 pyexiv2 能力报告。
 - 图像处理：真实叠加三张 uint16 PNG，逐像素比较最大值结果，覆盖 EXIF 读写路径。
+- MCP：用真实客户端连接打包后的 `launcher mcp`，列出工具并调用只读的 `diagnose`。
 - GUI：使用 Qt offscreen，等待启动能力日志（最长 90 秒），再检查 8 秒存活并关闭；Windows 用户配置隔离到临时目录，检查后移除新增 GUI 日志。
 
 发布前仍需在真实显示器上检查主窗口、默认参数面板、图标和字体。
@@ -126,19 +133,56 @@ Linux/macOS、GPU、UPX、debug GUI 和 NumPy-only 配置需分别构建验证�
 比较两种后端的启动时间、体积和处理速度时，应使用同版本、同依赖环境。
 Nuitka standalone 仍保留 Python runtime 与第三方 native 库，性能收益以实测为准。
 
-## 手动构建 macOS arm64（Nuitka）
+## 新机型 RAW 解码库
+
+普通依赖安装与发行构建使用的 RAW 解码能力可能不同。需要读取 Nikon NEF（含部分 HE、HE★）
+和 Sony ARW（含 α7 V 的新压缩模式）时，发行环境使用与 Argo 相同的
+[build-rawpy](../.github/actions/build-rawpy/action.yml)。
+该操作校验 rawpy 0.28.0 源码包的 SHA-256，按固定提交构建 LibRaw 0.23.0 Snapshot202611
+及 LibRaw-cmake，生成 `0.28.0+libraw202611.c077514`。请配套安装整个 wheel，
+单独替换 DLL 或 dylib 可能造成 ABI 不匹配。相机列入机型表不保证所有固件及拍摄模式可用。
+
+### Windows x64
+
+在 GitHub Actions 中手动运行 [Build Windows rawpy wheel](../.github/workflows/build-rawpy-windows.yaml)。
+该工作流使用 MSVC x64 和固定版本的 vcpkg 构建依赖，检查 LibRaw 版本、LCMS、两种 DNG
+解码器及 OpenMP，将 CPython 3.13 x64 的 wheel 上传至运行页。它不构建或发布应用。
+
+在干净的 Windows x64 CPython 3.13 打包环境中安装项目依赖，解开同一分支本次运行的
+`rawpy-win-amd64-cp313` artifact，将唯一的 wheel 放到 `rawpy-wheel` 目录。
+使用同一解释器执行下列 PowerShell 命令，再按上文构建 custom-op 和应用。
+其他 Python 版本需要匹配其 ABI 的 wheel。
+
+```powershell
+python -m pip install --no-deps --force-reinstall .\rawpy-wheel\rawpy-0.28.0+libraw202611.c077514-cp313-cp313-win_amd64.whl
+python -m pip check
+python -c "import rawpy; print(rawpy.__version__, rawpy.flags); assert rawpy.libraw_version_compiled == rawpy.libraw_version == (0, 23, 0)"
+```
+
+### macOS
+
+下方 macOS 工作流在 Apple Silicon 上先构建定制 wheel，静态链接 JPEG 和 Little CMS，
+使用系统 zlib。安装其余依赖后再次检查 LibRaw 编译与运行版本、原生库架构及依赖，
+再执行 Nuitka 打包。Intel Mac 继续使用 `requirements.txt` 中的 `rawpy==0.25.1`
+与 `onnxruntime==1.23.2`，跳过定制 wheel，不保证新机型和 HE/HE★ 支持。
+
+每个平台均需在没有开发环境的目标机器上用真实样片验证发行包。构建环境的库导入检查
+和通用 `--verify` 不能替代相应机型的完整解码与导出测试。
+
+## 手动构建 macOS（Nuitka）
 
 工作流为 `.github/workflows/package-macos.yaml`，只接受 `workflow_dispatch`，不自动发布
 Release。在 GitHub 的 Actions 中选择
-**Package macOS arm64 (Nuitka)** → **Run workflow**，选定构建分支并填写：
+**Package macOS (Nuitka)** → **Run workflow**，选定构建分支并填写：
 
-- `ffmpeg_url`：独立 macOS arm64 FFmpeg 的 HTTPS ZIP 下载地址，ZIP 中必须恰有一个
-  名为 `ffmpeg` 的文件，可位于子目录。
-- `ffmpeg_sha256`：该 ZIP 的 64 位十六进制 SHA256，应从可信来源核对。
+- `arch`：`arm64`（Apple Silicon，默认）或 `x86_64`（Intel）。
+- `ffmpeg_url`：与架构一致的独立 macOS FFmpeg 的 HTTPS ZIP 下载地址，ZIP 中必须恰有一个
+  名为 `ffmpeg` 的文件，可位于子目录。arm64 留空时使用工作流内的默认地址；x86_64 必填。
+- `ffmpeg_sha256`：该 ZIP 的 64 位十六进制 SHA256，应从可信来源核对。x86_64 必填。
 
-工作流固定 `macos-15` 和 arm64 Python 3.11，安装 OpenMP、inih、brotli、jpeg-turbo 及项目依赖，
-构建 OpenMP/Metal 扩展，再调用 `make_package.py --backend nuitka --no-build --jobs=2 --verify`。
-Python 依赖仍按仓库范围解析，并将实际版本写入发行目录的 `build-requirements.txt`；
+arm64 使用 `macos-15`，x86_64 使用 `macos-15-intel`，均为 Python 3.11。工作流安装 OpenMP、inih、
+brotli、gettext、jpeg-turbo 及项目依赖，构建 OpenMP 扩展（arm64 另含 Metal），再调用 `make_package.py --backend nuitka --no-build --jobs=2 --verify`。
+除 arm64 的定制 rawpy 外，Python 依赖按仓库范围解析，并将实际版本写入发行目录的 `build-requirements.txt`；
 当前模板不承诺完全可复现的构建或 macOS 13 最低系统兼容性，需在目标系统另测。
 
 pyexiv2 的 macOS wheel 可能链接 Homebrew dylib。Nuitka 的 `pyexiv2.lib` 配置在
@@ -146,14 +190,14 @@ macOS 启用 `package-system-dlls`，收集 Python framework 目录外的依赖�
 仅安装依赖不代表它们已进入发行包；编译前检查原生库加载，打包后仍需通过隔离验证。
 
 Homebrew 官方 `ffmpeg` formula 使用 shared 构建，不能将 `brew install ffmpeg` 等同于
-获得独立静态程序。此模板通过 `lipo` 检查 arm64，通过 `otool -L` 拒绝非系统动态库依赖；
+获得独立静态程序。此模板通过 `lipo` 检查目标架构，通过 `otool -L` 拒绝非系统动态库依赖；
 macOS 独立程序仍可依赖系统库。FFmpeg 必须支持 `libx264`、MP4 及 AVI/rawvideo。
 ZIP 内的 LICENSE/COPYING/NOTICE 会一并保存，也记录下载地址、摘要、版本和 FFmpeg
 自身的许可信息。公开再分发前仍需核对该构建对应的源码提供方式与许可要求。
 
 构建完成后检查 CLI 和 `.app` 内各自的 FFmpeg，在收紧 PATH 的环境中编码短 MP4 和
 无压缩 AVI，并检查 app 签名。完整发行目录（CLI、`.app`、外部程序及资源）打为
-带 `macos-arm64` 标识的 `.tar.gz`，保留符号链接和执行权限，上传至运行页的 Artifacts，
+带 `macos-<架构>` 标识的 `.tar.gz`，保留符号链接和执行权限，上传至运行页的 Artifacts，
 保留 14 天；另附归档 SHA256。下载 artifact 后还需解开其中的 tar 包。
 这里不使用普通文件 ZIP 或直接上传 `.app`，也不创建只包含 GUI 的 DMG。
 首次运行仍需下载到无 Homebrew 的 Mac 上确认 GUI、视频导出及系统安全提示。

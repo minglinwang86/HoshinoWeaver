@@ -21,7 +21,7 @@ from hoshicore._custom_op.cuda_memory import cuda_memory_estimate
 from hoshicore._custom_op.cuda_memory import run_admitted_cuda as _run_admitted_cuda
 from hoshicore._custom_op.metal_memory import metal_memory_estimate
 from hoshicore._custom_op.metal_memory import run_admitted_metal as _run_admitted_metal
-from hoshicore.component.star_shrink import apply_mask, deringing, morph_shrink_luma
+from hoshicore.component.star_shrink import apply_mask, deringing, get_morph_kernel, morph_shrink_luma
 
 
 _debug_log = partial(debug_log, "star_shrink")
@@ -125,6 +125,88 @@ def _validate_inputs(
     return image_arr, mask_arr, shrink_size, shape, times, ratio, dering_size
 
 
+# The integer native kernels use analytic D65 Lab. OpenCV's interpolated
+# BGR -> Lab conversion loses over 200 uint16 levels on some dim stars.
+# Use the same constants as csrc/ops/{cpu,cuda}/star_shrink and cache the
+# bounded integer transfer function. Keep float32's existing HDR behaviour.
+_BGR_TO_XYZ = np.array([
+    [0.1804375, 0.3575761, 0.4124564],
+    [0.0721750, 0.7151522, 0.2126729],
+    [0.9503041, 0.1191920, 0.0193339],
+], dtype=np.float32)
+_XYZ_TO_BGR = np.array([
+    [0.0556434, -0.2040259, 1.0572252],
+    [-0.9692660, 1.8760108, 0.0415560],
+    [3.2404542, -1.5371385, -0.4985314],
+], dtype=np.float32)
+_WHITE = np.array([0.95047, 1.0, 1.08883], dtype=np.float32)
+_DELTA = 6.0 / 29.0
+_TILE_PIXELS = 512 * 1024
+
+
+@lru_cache(maxsize=2)
+def _linear_lut(maximum: int) -> np.ndarray:
+    x = np.arange(maximum + 1, dtype=np.float32) / maximum
+    return np.where(x <= 0.04045, x / 12.92, ((x + 0.055) / 1.055) ** 2.4)
+
+
+def _lab_f(t: np.ndarray) -> np.ndarray:
+    return np.where(t > _DELTA ** 3, np.cbrt(t), t / (3 * _DELTA ** 2) + 4 / 29)
+
+
+def _shrunken_bgr(
+    image: np.ndarray, selected: tuple[np.ndarray, np.ndarray], lut: np.ndarray,
+    kernel: np.ndarray, times: int, ratio: float,
+) -> np.ndarray:
+    """Erode L on the full tile. Only masked samples need chroma and inverse Lab."""
+    import cv2
+
+    linear = lut[image]
+    fy = _lab_f(cv2.transform(linear, _BGR_TO_XYZ[1:2]))
+    luma = 116 * fy - 16
+    for _ in range(times):
+        luma = cv2.erode(luma, kernel) * ratio + luma * (1 - ratio)
+
+    # Preserve a,b by retaining the initial fx-fy and fy-fz differences.
+    xyz = linear[selected] @ _BGR_TO_XYZ.T
+    f = _lab_f(xyz / _WHITE)
+    new_y = (luma[selected] + 16) / 116
+    f[:, 0] = new_y + (f[:, 0] - f[:, 1])
+    f[:, 2] = new_y - (f[:, 1] - f[:, 2])
+    f[:, 1] = new_y
+    xyz = np.where(f > _DELTA, f ** 3, 3 * _DELTA ** 2 * (f - 4 / 29)) * _WHITE
+    bgr = np.clip(xyz @ _XYZ_TO_BGR.T, 0, 1)
+    return np.where(bgr <= 0.0031308, 12.92 * bgr, 1.055 * bgr ** (1 / 2.4) - 0.055)
+
+
+def _shrink_integer_color(
+    image: np.ndarray, mask: np.ndarray, size: int, shape: str, times: int,
+    ratio: float, dering_size: int,
+) -> np.ndarray:
+    import cv2
+
+    maximum = int(np.iinfo(image.dtype).max)
+    lut = _linear_lut(maximum)
+    kernel = get_morph_kernel(shape, size)
+    height, width = mask.shape
+    rows = max(1, _TILE_PIXELS // width)
+    # Both filters consume the source independently. Include their entire
+    # neighbourhood so only actual image edges use OpenCV's border handling.
+    halo = max(times * (size // 2), dering_size // 2)
+    result = image.copy()
+    for start in range(0, height, rows):
+        y, x = np.nonzero(mask[start:start + rows])
+        if not len(y):
+            continue
+        top = max(0, start - halo)
+        tile = image[top:start + rows + halo]
+        selected = (y + start - top, x)
+        shrunk = _shrunken_bgr(tile, selected, lut, kernel, times, ratio)
+        mean = cv2.boxFilter(tile, cv2.CV_32F, (dering_size, dering_size))
+        result[start + y, x] = np.rint(np.maximum(shrunk * maximum, mean[selected]))
+    return result
+
+
 def star_shrink_process_numpy(
     image: np.ndarray,
     star_mask: np.ndarray,
@@ -143,6 +225,9 @@ def star_shrink_process_numpy(
         shrink_ratio,
         deringing_ksize,
     )
+    if image_arr.ndim == 3 and image_arr.dtype in _COMPILED_SUPPORTED_DTYPES:
+        return _shrink_integer_color(
+            image_arr, mask_arr, shrink_size, shape, times, ratio, dering_size)
     shrunk = morph_shrink_luma(
         image_arr,
         ksize=shrink_size,

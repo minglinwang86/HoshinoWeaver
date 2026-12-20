@@ -1,8 +1,15 @@
+import importlib.util
+import subprocess
+import sys
+from argparse import Namespace
 from pathlib import Path
 
 import pytest
 
+from hoshicore.component import utils
 from hoshicore.packaging import common
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_shared_distribution_keeps_both_executables_and_one_runtime(tmp_path):
@@ -86,3 +93,79 @@ def test_compiler_environment_keeps_toolchain_paths_and_drops_credentials(monkey
     assert "TEST_API_KEY" not in env
     assert "TEST_AUTH_TOKEN" not in env
 
+
+# Platform selection: Intel macOS dependencies, native build flags, user paths
+
+@pytest.mark.parametrize("platform, machine, expected", [
+    ("darwin", "x86_64", {"onnxruntime==1.23.2", "rawpy==0.25.1"}),
+    ("darwin", "arm64", {"onnxruntime>=1.24.4", "rawpy>=0.26.0"}),
+    ("win32", "AMD64", {"onnxruntime>=1.24.4", "rawpy>=0.26.0"}),
+    ("linux", "x86_64", {"onnxruntime>=1.24.4", "rawpy>=0.26.0"}),
+])
+def test_requirements_select_one_version_per_platform(platform, machine, expected):
+    requirements = pytest.importorskip("packaging.requirements")
+    lines = (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
+    parsed = [requirements.Requirement(line) for line in lines if line and not line.startswith("#")]
+    environment = {"sys_platform": platform, "platform_machine": machine}
+    selected = [f"{item.name}{item.specifier}" for item in parsed
+                if item.name in ("onnxruntime", "rawpy")
+                and (item.marker is None or item.marker.evaluate(environment))]
+    assert sorted(selected) == sorted(expected)
+
+
+@pytest.mark.parametrize("system, machine, flags, enabled", [
+    ("Darwin", "arm64", {}, True),
+    ("Darwin", "arm64", {"no_metal": True}, False),
+    ("Darwin", "x86_64", {}, False),
+    ("Darwin", "x86_64", {"metal": True}, True),
+    ("Linux", "x86_64", {"metal": True}, False),
+])
+def test_metal_is_opt_in_on_intel(monkeypatch, system, machine, flags, enabled):
+    spec = importlib.util.spec_from_file_location("hnw_build_ops", ROOT / "csrc/build_ops.py")
+    build_ops = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build_ops)
+    monkeypatch.setattr(build_ops, "SYSTEM", system)
+    monkeypatch.setattr(build_ops, "MACHINE", machine)
+    assert build_ops._metal_enabled(Namespace(**{"metal": False, "no_metal": False, **flags})) is enabled
+
+
+@pytest.mark.parametrize("machine", ["arm64", "x86_64"])
+def test_macos_release_name_contains_the_architecture(monkeypatch, machine):
+    monkeypatch.setattr(common.sys, "platform", "darwin")
+    monkeypatch.setattr(common.platform, "mac_ver", lambda: ("15.1", ("", "", ""), machine))
+    monkeypatch.setattr(common.platform, "machine", lambda: machine)
+    assert common.platform_name() == f"macos13+-{machine}"
+
+
+def test_application_imports_and_saves_without_pyexiv2(tmp_path):
+    """A missing Homebrew dylib must only cost EXIF, not the whole application."""
+    code = """
+import sys
+class Block:
+    def find_spec(self, name, path=None, target=None):
+        if name == 'pyexiv2':
+            raise ImportError('Library not loaded: libINIReader.0.dylib')
+sys.meta_path.insert(0, Block())
+import numpy as np
+from hoshicore.component.exif import ExifData, read_exif_data
+from hoshicore.component.image_io import load_img, save_img
+import hoshicore.component.photoshop, hoshicore.engine.wiring
+image = np.full((8, 9, 3), 500, np.uint16)
+save_img(sys.argv[1], image, exif=ExifData({}, b''))
+assert (load_img(sys.argv[1]) == image).all()
+assert read_exif_data(sys.argv[1]) is None
+"""
+    result = subprocess.run([sys.executable, "-c", code, str(tmp_path / "out.tif")], cwd=ROOT,
+                            capture_output=True, text=True, encoding="utf-8", errors="replace")
+    assert result.returncode == 0, result.stderr
+
+
+def test_log_directory_falls_back_when_program_directory_is_unusable(tmp_path, monkeypatch):
+    blocked = tmp_path / "program"
+    blocked.write_text("a file, so logs/ cannot be created below it")
+    monkeypatch.setattr(utils, "_EXE_ROOT", blocked)
+    monkeypatch.setattr(utils, "user_config_dir", lambda: tmp_path / "user")
+    assert Path(utils._make_log_filename("gui")).parent == tmp_path / "user/logs"
+    assert list((tmp_path / "user/logs").iterdir()) == []
+    monkeypatch.setattr(utils, "_EXE_ROOT", tmp_path)
+    assert Path(utils._make_log_filename("gui")).parent == tmp_path / "logs"

@@ -1,9 +1,35 @@
 """Pure functions for camera projection and unprojection."""
+from functools import lru_cache
 from typing import Optional
 
 import cv2
 import numpy as np
 from numpy.typing import NDArray
+
+
+@lru_cache(maxsize=256)
+def radial_limit_squared(coefficients):
+    """First fold of r * (1 + k1*r² + ...), in r² (or theta² for fisheye)."""
+    derivative = [1.] + [(3 + 2*i)*k for i, k in enumerate(coefficients)]
+    if min(derivative) >= 0:
+        return np.inf
+    roots = np.polynomial.polynomial.polyroots(derivative)
+    positive = sorted(float(z.real) for z in roots if z.real > 0 and abs(z.imag) < 1e-8)
+    for i, root in enumerate(positive):
+        # A tangent zero without reversal does not split the physical branch.
+        end = positive[i+1] if i+1 < len(positive) else 2*root
+        if np.polynomial.polynomial.polyval((root + end)/2, derivative) < 0:
+            return root
+    return np.inf
+
+
+def perspective_limit(coeffs):
+    if coeffs is None:
+        return np.inf
+    k = np.asarray(coeffs).ravel()
+    if k.size not in (4, 5):
+        return np.inf
+    return radial_limit_squared((k[0], k[1], k[4] if k.size == 5 else 0.))
 
 
 def _pad_fisheye_dist_k4(dist_k4: Optional[NDArray[np.float64]]) -> NDArray[np.float64]:
@@ -82,6 +108,12 @@ def project_vectors(v: NDArray[np.float64], K: NDArray[np.float64],
     rv = rotated[valid]
 
     if dist_coeffs is not None and np.any(dist_coeffs != 0):
+        limit = perspective_limit(dist_coeffs)
+        if np.isfinite(limit):
+            physical = rv[:, 0]**2 + rv[:, 1]**2 < limit * rv[:, 2]**2
+            rv, valid = rv[physical], valid[physical]
+            if not len(valid):
+                return result
         rvec = np.zeros((3, 1), dtype=np.float64)
         tvec = np.zeros((3, 1), dtype=np.float64)
         image_points, _ = cv2.projectPoints(rv[None, ...], rvec, tvec, K,
@@ -194,6 +226,8 @@ def project_fisheye_vectors(v: NDArray[np.float64], K: NDArray[np.float64],
 
     fx, fy = K[0, 0], K[1, 1]
     cx, cy = K[0, 2], K[1, 2]
+    invalid = (th2 >= radial_limit_squared(tuple(k))) | ((xy_norm <= 1e-12) & (vecs[:, 2] < 0))
+    x_d[invalid] = y_d[invalid] = np.nan
     result[valid, 0] = fx * x_d + cx
     result[valid, 1] = fy * y_d + cy
     return result

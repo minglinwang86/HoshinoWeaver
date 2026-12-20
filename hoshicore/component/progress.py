@@ -9,7 +9,8 @@ Op 内部无需任何 if 守卫，直接调用 self.tracker.update() 即可。
 """
 from __future__ import annotations
 
-from typing import Optional
+import time
+from typing import Any, Callable, Optional
 
 from loguru import logger
 from tqdm import tqdm
@@ -52,6 +53,73 @@ class DummyTracker:
 
     def close_all(self) -> None:
         pass
+
+
+class EventTracker(DummyTracker):
+    """把进度转成字典事件交给 emit，供 --events 和后台任务使用。
+
+    同一阶段默认最多每 0.5 秒一条；开始和完成必定发出。percent 是全部限速
+    节点的平均完成度，与界面进度条算法一致，完成前最多 99。
+    """
+
+    def __init__(self, emit: Callable[[dict[str, Any]], None],
+                 interval_s: float = 0.5) -> None:
+        self._emit = emit
+        self._interval = interval_s
+        self._started = time.monotonic()
+        self._names: set[str] = set()
+        self._bars: dict[str, dict[str, Any]] = {}
+        self._last: dict[str, float] = {}
+
+    def pre_register(self, name: str) -> None:
+        self._names.add(name)
+
+    def create_bar(
+        self,
+        name: str,
+        total: int,
+        desc: Optional[str] = None,
+        unit: str = "imgs",
+    ) -> None:
+        self._names.add(name)
+        self._bars[name] = {"total": total, "done": 0, "title": desc or name}
+        self._send(name, force=True)
+
+    def update(self, name: str, n: int = 1) -> None:
+        bar = self._bars.get(name)
+        if bar is not None:
+            bar["done"] = min(bar["done"] + n, bar["total"])
+            self._send(name, force=bar["done"] >= bar["total"])
+
+    def set_description(self, name: str, desc: str) -> None:
+        if name in self._bars:
+            self._bars[name]["title"] = desc
+
+    def reset_bar(
+        self,
+        name: str,
+        total: int,
+        desc: Optional[str] = None,
+    ) -> None:
+        self.create_bar(name, total, desc)
+
+    def _send(self, name: str, *, force: bool) -> None:
+        now = time.monotonic()
+        if not force and now - self._last.get(name, 0.0) < self._interval:
+            return
+        self._last[name] = now
+        bar = self._bars[name]
+        done = sum(b["done"] / b["total"] for b in self._bars.values()
+                   if b["total"] > 0)
+        self._emit({
+            "event": "progress",
+            "stage": name,
+            "title": bar["title"],
+            "done": bar["done"],
+            "total": bar["total"],
+            "percent": min(int(done / max(len(self._names), 1) * 100), 99),
+            "elapsed_s": round(now - self._started, 1),
+        })
 
 
 class ProgressTracker(DummyTracker):

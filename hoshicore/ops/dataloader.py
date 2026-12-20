@@ -36,6 +36,12 @@ class ImgDataLoaderOp(ParallelBaseOp):
             "default": "native",
             "global": True,
             "description": "RAW 解码方式：native / photoshop",
+        },
+        "on_read_error": {
+            "type": "str",
+            "default": "skip",
+            "global": True,
+            "description": "坏帧处理：skip 跳过并继续 / error 立即报错",
         }
     }
     OUTPUTS: dict[str, Any] = {
@@ -85,6 +91,8 @@ class ImgDataLoaderOp(ParallelBaseOp):
         result, exif = await self._loader.aload(src_val,
                                                 with_exif=bool(
                                                     self.outputs['exifs']))
+        if result is None and isinstance(self._loader, ImgFileListLoader):
+            logger.bind(skipped_file=str(src_val)).warning("图片无法解码，已跳过：{}", src_val)
         return {"result": result, "exifs": exif}
 
     def build_loader_class(self, loader_type: str) -> type[BaseLoader]:

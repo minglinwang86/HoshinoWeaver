@@ -8,13 +8,20 @@ import json
 from loguru import logger as default_logger
 
 from hoshicore.component.runtime_diagnostics import log_runtime_components
-from hoshicore.component.utils import (_make_log_filename, init_logger,
-                                       is_support_format)
+from hoshicore.component.utils import _make_log_filename, init_logger
 from hoshicore.engine.executor import DAGExecutionError
 from hoshicore.engine.inspect import InspectResult, inspect_yaml
 from hoshicore.engine.preflight import (PreflightAbortError, PreflightAction,
                                         CheckResult)
-from hoshicore.engine.wiring import _read_raw_settings, run_from_yaml
+# Keep the launcher helpers available to existing command clients.
+from hoshicore.agent.cli import (SUBCOMMANDS, _run_subcommand, _subcommand_parser,
+                                 service_main)
+# workflow_bench.py and the CLI tests import these names from here.
+from hoshicore.engine.launcher_inputs import (_check_route_names, _coerce_value,
+                                              _dir_to_file_list,
+                                              _resolve_config_overrides,
+                                              _resolve_input_value)
+from hoshicore.engine.wiring import _load_default_settings, run_from_yaml
 
 
 def _parse_kv_list(items: list[str], flag_name: str) -> dict[str, str]:
@@ -28,118 +35,6 @@ def _parse_kv_list(items: list[str], flag_name: str) -> dict[str, str]:
         k, v = item.split("=", 1)
         result[k.strip()] = v.strip()
     return result
-
-
-def _coerce_value(raw: str, declared_type: str | None) -> object:
-    """Coerce a CLI string value to the appropriate Python type."""
-    if declared_type == "bool":
-        return raw.lower() in ("true", "1", "yes")
-    if declared_type == "int":
-        return int(raw)
-    if declared_type == "float":
-        return float(raw)
-    if declared_type in ("dict", "list"):
-        return json.loads(raw)
-    if declared_type == "str" or declared_type is None:
-        return raw
-    return raw
-
-
-def _resolve_config_overrides(
-    raw_overrides: dict[str, str],
-    inspect_result: InspectResult,
-) -> dict[str, object]:
-    """Resolve CLI config names and coerce their values.
-
-    Route configs accept either their full dotted name or a leaf name when
-    that leaf is unique among the currently selected routes. Unknown and
-    ambiguous names are rejected so a typo cannot silently use a default.
-    """
-    configs = {c.name: c for c in inspect_result.configs}
-    route_configs = {c.name: c for c in inspect_result.route_configs}
-    runtime_config_types: dict[str, str | None] = {}
-    for name, entry in _read_raw_settings().items():
-        if name == "output_format" or not isinstance(entry, dict):
-            continue
-        value = entry.get("value")
-        value_type = type(value).__name__ if value is not None else None
-        runtime_config_types[name] = value_type
-    route_config_leaves: dict[str, list[str]] = {}
-    for full_name in route_configs:
-        leaf = full_name.rsplit(".", 1)[-1]
-        route_config_leaves.setdefault(leaf, []).append(full_name)
-
-    resolved: dict[str, object] = {}
-    for supplied_name, raw_value in raw_overrides.items():
-        if supplied_name in configs:
-            target_name = supplied_name
-            declared_type = configs[supplied_name].type
-        elif supplied_name in route_configs:
-            target_name = supplied_name
-            declared_type = route_configs[supplied_name].type
-        elif supplied_name in runtime_config_types:
-            target_name = supplied_name
-            declared_type = runtime_config_types[supplied_name]
-        else:
-            matches = route_config_leaves.get(supplied_name, [])
-            if len(matches) == 1:
-                target_name = matches[0]
-                declared_type = route_configs[target_name].type
-            elif len(matches) > 1:
-                choices = ", ".join(matches)
-                raise ValueError(
-                    f"配置项 '{supplied_name}' 有歧义，请使用完整名称：{choices}")
-            else:
-                known = sorted([
-                    *configs, *route_configs, *runtime_config_types])
-                hint = f" 可用配置项：{', '.join(known)}" if known else ""
-                raise ValueError(f"未知配置项 '{supplied_name}'。{hint}")
-        resolved[target_name] = _coerce_value(raw_value, declared_type)
-    return resolved
-
-
-def _dir_to_file_list(dir_path: str) -> list[str]:
-    """List supported image files in a directory, sorted."""
-    entries = os.listdir(dir_path)
-    entries.sort()
-    return [os.path.join(dir_path, x) for x in entries if is_support_format(x)]
-
-
-def _read_input_list_file(list_path: str) -> list[str]:
-    """Read a newline-separated input path list (UTF-8; blank/# lines ignored)."""
-    with open(list_path, "r", encoding="utf-8-sig") as handle:
-        entries = []
-        for raw_line in handle:
-            line = raw_line.strip()
-            if line and not line.startswith("#"):
-                entries.append(line)
-    return entries
-
-
-def _resolve_input_value(value: str) -> object:
-    """Resolve a single --input VALUE into the launcher's input payload.
-
-    Supported forms, first match wins:
-        ``@<file>``    newline-separated path list, e.g. ``@E:/tmp/lights.txt``
-        ``<dir>``      existing directory expanded to sorted supported files
-        ``[...]``      JSON array of paths, e.g. ``["a.tif","b.tif"]``
-        anything else  passed through unchanged (backward compatible)
-    """
-    if value.startswith("@"):
-        list_path = value[1:]
-        if not os.path.isfile(list_path):
-            raise ValueError(f"输入清单文件不存在：{list_path}")
-        return _read_input_list_file(list_path)
-    if os.path.isdir(value):
-        return _dir_to_file_list(value)
-    if value.startswith("["):
-        try:
-            parsed = json.loads(value)
-        except json.JSONDecodeError:
-            return value
-        if isinstance(parsed, list):
-            return [str(item) for item in parsed]
-    return value
 
 
 def _print_inspect(result: InspectResult) -> None:
@@ -267,9 +162,18 @@ def _make_preflight_callback(mode: str):
     return _fixed_callback
 
 
+# ── 供脚本和 AI 调用的子命令 ──────────────────────────────────────────────────
+#
+# 第一个参数是子命令名时走这里，否则保持原来的用法。标准输出只有 JSON，日志写到
+# 标准错误。说明见 skills/hoshinoweaver/SKILL.md。
+
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] in SUBCOMMANDS:
+        sys.exit(service_main(sys.argv[1:]))
     parser = argparse.ArgumentParser(
-        description="Run the DAG-based image processing pipeline.")
+        description="Run the DAG-based image processing pipeline.",
+        epilog=f"Scripts and AI agents: launcher <{'|'.join(SUBCOMMANDS)}> "
+        "(JSON output, see skills/hoshinoweaver/SKILL.md).")
     parser.add_argument("config",
                         type=str,
                         help="Path to the YAML configuration file.")
@@ -335,7 +239,8 @@ def main():
                 else _make_log_filename(task))
     os.makedirs(os.path.dirname(log_path), exist_ok=True)
     logger = init_logger(default_logger, args.debug, args.trace, log_path,
-                         task=task)
+                         task=task,
+                         level=_load_default_settings().get("log_level"))
     # Printed exactly once so callers can discover the log file without guessing.
     print(f"[Launcher] log file: {log_path}", flush=True)
     logger.debug(f"[Launcher] log file: {log_path}")
@@ -349,11 +254,17 @@ def main():
     # Route choices
     route_choices = _parse_kv_list(args.route, "--route")
 
+    try:
+        inspect_result = inspect_yaml(yaml_path,
+                                      route_choices=route_choices or None)
+        _check_route_names(route_choices, inspect_result)
+    except ValueError as exc:
+        logger.error(f"流程或路线无效：{exc}")
+        sys.exit(1)
+
     # --inspect mode
     if args.inspect:
-        result = inspect_yaml(yaml_path,
-                              route_choices=route_choices or None)
-        _print_inspect(result)
+        _print_inspect(inspect_result)
         return 0
 
     # Build global_inputs from dir shortcut + --input flags
@@ -366,16 +277,20 @@ def main():
             sys.exit(1)
         global_inputs["fnames"] = _dir_to_file_list(args.dir)
 
+    sequence_inputs = {inp.name for inp in inspect_result.inputs
+                       if inp.type == "sequence"}
     for key, val in input_overrides.items():
         try:
-            global_inputs[key] = _resolve_input_value(val)
+            resolved = _resolve_input_value(val)
+            # A bare file path would otherwise be iterated character by character.
+            global_inputs[key] = ([resolved] if key in sequence_inputs
+                                  and isinstance(resolved, str) else resolved)
         except (OSError, ValueError) as exc:
             logger.error(f"命令行输入无效：{exc}")
             sys.exit(1)
 
     # Build global_configs from --config flags with type coercion
     config_overrides = _parse_kv_list(args.configs, "--config")
-    inspect_result = inspect_yaml(yaml_path, route_choices=route_choices or None)
     try:
         global_configs = _resolve_config_overrides(
             config_overrides, inspect_result)

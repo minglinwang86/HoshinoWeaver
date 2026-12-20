@@ -46,6 +46,8 @@ configs:
   output_dir:             { type: str, default: null }
   output_template:        { type: str,  default: "frame_{index:05d}.png" }
   output_dtype:           { type: str,  default: "uint8" }
+  jpg_quality:            { type: int,  default: 85 }
+  png_compressing:        { type: int,  default: 7 }
 
 # ── 路由专属配置 ──
 route_configs:
@@ -127,6 +129,8 @@ nodes:
       output_dir: configs.output_dir
       output_template: configs.output_template
       output_dtype: configs.output_dtype
+      jpg_quality: configs.jpg_quality
+      png_compressing: configs.png_compressing
     outputs:
       result: { type: sequence }
 

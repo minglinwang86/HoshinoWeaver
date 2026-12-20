@@ -34,9 +34,11 @@ class LoadSingleImageOp(BaseOp):
 
     async def _async_execute(self, configs: dict[str, Any]) -> None:
         path = configs['path']
-        result = None
-        if path is not None:
-            result = load_img(path)
+        if not path:
+            raise ValueError(f"{self.name}: 未指定图像路径")
+        result = load_img(path)
+        if result is None:
+            raise ValueError(f"{self.name}: 无法读取图像 {path}")
         await self._broadcast_outputs({"result": result})
 
 
@@ -60,10 +62,12 @@ class LoadMaskImageOp(BaseOp):
 
     async def _async_execute(self, configs: dict[str, Any]) -> None:
         mask_name: Optional[str] = configs['path']
-        mask = load_img(mask_name) if mask_name is not None else None
-        if mask is None:
+        if not mask_name:
             await self._broadcast_outputs({"result": None})
             return
+        mask = load_img(mask_name)
+        if mask is None:
+            raise ValueError(f"{self.name}: 无法读取遮罩 {mask_name}")
 
         # mask 预处理：归一化，灰度化处理-三通道mask 转换
         mask = cv2.cvtColor(mask, cv2.COLOR_BGR2GRAY) if len(
@@ -461,9 +465,14 @@ class NoneOutputOp(BaseOp):
 # ── Mask 操作 ──
 
 
+# Keep a broadcastable mask for stackers, distinct from a user-supplied 1×1 image.
+_EMPTY_MASK = np.zeros((1, 1), dtype=np.float32)
+_EMPTY_MASK.flags.writeable = False
+
+
 @register_op()
 class MaskInvertOp(BaseOp):
-    """反转 mask：output = 1 - input。input 为 None 时输出 np.zeros((1,1))（全0哨兵，下游负责 resize）。"""
+    """反转 mask：output = 1 - input。input 为 None 时输出全零占位遮罩。"""
 
     CONFIGS: dict[str, Any] = {
         "mask": {
@@ -481,7 +490,7 @@ class MaskInvertOp(BaseOp):
     async def _async_execute(self, configs: dict[str, Any]) -> None:
         mask = configs['mask']
         if mask is None:
-            result = np.zeros((1, 1), dtype=np.float32)
+            result = _EMPTY_MASK
         else:
             result = 1.0 - mask
         await self._broadcast_outputs({"result": result})
@@ -571,7 +580,7 @@ class ApplyMaskOp(BaseOp):
                     # Always resize the original mask, avoiding cumulative loss
                     # if the input sequence changes resolution.
                     resized_mask = mask
-                    if mask.shape[:2] != img_arr.shape[:2]:
+                    if mask is not _EMPTY_MASK and mask.shape[:2] != img_arr.shape[:2]:
                         h, w = img_arr.shape[:2]
                         logger.warning(
                             f"{self.name}: mask size {mask.shape[:2]} (H, W) "

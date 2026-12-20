@@ -1,6 +1,6 @@
-enable_sequence_export: { hidden: true }
-enable_video_export: { hidden: true }
-video_output_filename: { hidden: true }
+enable_sequence_export: { hidden: true, description: "是否导出图片序列" }
+enable_video_export: { hidden: true, description: "是否导出视频" }
+video_output_filename: { hidden: true, description: "视频输出路径；开启视频导出时必填" }
 video_codec:
   hidden: true
   label: "编码方式"
@@ -8,7 +8,7 @@ video_codec:
   options:
     - { value: h264, label: "H.264" }
     - { value: raw_rgb, label: "无压缩 RGB" }
-ffmpeg_path: { hidden: true }
+ffmpeg_path: { hidden: true, description: "FFmpeg 程序路径" }
 video_fps:
   hidden: true
   label: "视频帧率"
@@ -65,13 +65,13 @@ video_preset:
   hidden: true
   label: "编码速度"
   widget: select
-  options: [ultrafast, veryfast, fast, medium, slow, slower, veryslow]
+  options: [ultrafast, superfast, veryfast, faster, fast, medium, slow, slower, veryslow]
 video_color_range:
   hidden: true
   label: "数值范围"
   widget: select
   options:
-    - { value: limited, label: "Limited（16-255）" }
+    - { value: limited, label: "Limited（16-235）" }
     - { value: full, label: "Full（0-255）" }
 video_input_color:
   hidden: true

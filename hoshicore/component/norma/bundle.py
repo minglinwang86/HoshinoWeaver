@@ -39,6 +39,16 @@ class BundleAdjustmentError(RuntimeError):
     """The requested sequence does not have a trustworthy global solution."""
 
 
+class FocalLengthUnknownError(BundleAdjustmentError):
+    """The solve failed after starting from an estimated focal length."""
+
+    def __init__(self, focal_equiv_mm: float, reason: str):
+        self.focal_equiv_mm, self.reason = focal_equiv_mm, reason
+        self.user_message = (
+            f"照片中没有可用的焦距信息，程序按 35 mm 等效 {focal_equiv_mm:.0f} mm 估算后未能对齐。")
+        super().__init__(f"{self.user_message}求解器报告：{reason}")
+
+
 class FrameAlignmentStatus(str, enum.Enum):
     SOLVED = "solved"
     EXCLUDED = "excluded"
@@ -1135,6 +1145,70 @@ def solve_rotations_fixed_camera(
     return rotations, retained, edges
 
 
+def _recover_anchor_segment(
+    edges: Sequence[_BundleEdge],
+    neighbours: dict[int, list[int]],
+    lo: int, hi: int,
+    rotations: dict[int, NDArray[np.float64]],
+    camera: BaseCameraModel,
+    max_nfev: int,
+) -> list[_BundleEdge]:
+    """Restore a broken interval with a real path from the accepted match graph.
+
+    A shortest path can cross either boundary, even beyond the next anchor.
+    Only borrow vertices on that path. Freeze every already solved pose and
+    keep the original observations between the selected vertices.
+    """
+    parent = {lo: lo}
+    queue = deque([lo])
+    while queue and hi not in parent:
+        i = queue.popleft()
+        for j in neighbours.get(i, ()):
+            if j not in parent:
+                parent[j] = i
+                queue.append(j)
+    if hi not in parent:
+        raise BundleAdjustmentError(
+            f"anchors {lo} and {hi} have no reliable path in the full match graph")
+
+    selected = {i for i in neighbours if lo <= i <= hi}
+    i = hi
+    while i != lo:
+        selected.add(i)
+        i = parent[i]
+    local = [e for e in edges if e.first_index in selected and e.second_index in selected]
+    connected = _connected_component(local, lo)
+    local = [e for e in local if e.first_index in connected and e.second_index in connected]
+    logger.info("Restored anchor interval {}..{} using {} cross-boundary frames",
+                lo, hi, sum(not lo <= i <= hi for i in selected))
+
+    # Visit free poses from known boundaries. Even a long detour must not
+    # turn Stage B into a single sequence-sized least-squares problem.
+    fixed = connected.intersection(rotations)
+    queue = deque(sorted(fixed))
+    seen = set(fixed)
+    order = []
+    while queue:
+        i = queue.popleft()
+        for j in neighbours[i]:
+            if j in connected and j not in seen:
+                seen.add(j)
+                order.append(j)
+                queue.append(j)
+    block_size = 96
+    for start in range(0, len(order), block_size):
+        free = set(order[start:start + block_size])
+        boundary = {j for i in free for j in neighbours[i] if j in fixed}
+        block = free | boundary
+        observations = [e for e in local if e.first_index in block and e.second_index in block
+                        and (e.first_index in free or e.second_index in free)]
+        solved, _, _ = _solve_rotations_only(
+            observations, {i: rotations[i] for i in sorted(boundary)}, block, camera, max_nfev)
+        rotations.update((i, solved[i]) for i in free)
+        fixed.update(free)
+    return local
+
+
 def _solve_rotations_hierarchical(
     edges: Sequence[_BundleEdge],
     component: set[int],
@@ -1142,35 +1216,22 @@ def _solve_rotations_hierarchical(
     camera: BaseCameraModel,
     max_nfev: int,
 ) -> tuple[dict[int, NDArray[np.float64]], list[_BundleEdge]]:
-    """Solve each segment between consecutive anchors as an independent
-    two-point boundary value problem, instead of one full-sequence solve.
-
-    ``anchor_rotations`` (already gauge-consistent, solved against this same
-    fixed camera by ``solve_anchor_camera_and_rotations``) fixes both ends of
-    every segment, so each segment's variable count only depends on segment
-    length, not on the total sequence length. This keeps every segment at
-    the scale already validated on real sequences instead of paying the
-    super-linear cost growth of solving the whole sequence at once.
-
-    Frames that are not covered by any segment (outside the anchor span, or
-    disconnected within their segment) are simply absent from the returned
-    dict, matching how the caller already handles unreachable frames from
-    the single-solve path.
-    """
+    """Keep local solves independent, then repair cut paths on the accepted graph."""
     anchor_positions = sorted(index for index in anchor_rotations if index in component)
     if len(anchor_positions) < 2:
         raise BundleAdjustmentError(
             "anchor rotations do not cover the reference-connected component")
     rotations: dict[int, NDArray[np.float64]] = {}
     retained: list[_BundleEdge] = []
+    broken = []
     for lo, hi in zip(anchor_positions[:-1], anchor_positions[1:]):
         segment_edges = [
             edge for edge in edges
             if lo <= edge.first_index <= hi and lo <= edge.second_index <= hi]
         segment_component = _connected_component(segment_edges, lo)
         if hi not in segment_component:
-            raise BundleAdjustmentError(
-                f"anchors {lo} and {hi} are not connected within their segment")
+            broken.append((lo, hi))
+            continue
         segment_edges = [
             edge for edge in segment_edges
             if edge.first_index in segment_component
@@ -1188,6 +1249,22 @@ def _solve_rotations_hierarchical(
         for index, rotation in segment_rotations.items():
             rotations.setdefault(index, rotation)
         retained.extend(segment_retained)
+    if broken:
+        # Keep intact segments unchanged. A borrowed neighbour can already
+        # have a better constrained pose from its own, successful segment.
+        rotations.update((i, anchor_rotations[i]) for i in anchor_positions)
+        neighbours = defaultdict(list)
+        for edge in edges:
+            neighbours[edge.first_index].append(edge.second_index)
+            neighbours[edge.second_index].append(edge.first_index)
+        used = {id(edge) for edge in retained}
+        for lo, hi in broken:
+            recovered = _recover_anchor_segment(
+                edges, neighbours, lo, hi, rotations, camera, max_nfev)
+            for edge in recovered:
+                if id(edge) not in used:
+                    retained.append(edge)
+                    used.add(id(edge))
     return rotations, retained
 
 

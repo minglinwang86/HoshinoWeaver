@@ -211,7 +211,7 @@ GUI 和 CLI 都构造 `RunRequest`，由 service 负责：
 
 ### 可拆任务
 
-1. 新增 `hoshicore/engine/service.py` 或 `hoshicore/app/run_service.py`。
+1. 新增 `hoshicore/agent/service.py` 或 `hoshicore/app/run_service.py`。
 2. 将 CLI 中的参数转换逻辑收束为 request builder。
 3. GUI 只提交 request，不直接调用 `run_from_yaml()`。
 4. 将 preflight callback、progress tracker、cancel_event 统一纳入 request/runtime。

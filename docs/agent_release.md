@@ -1,5 +1,7 @@
 # HoshinoWeaver | Agent 适配版
 
+[R19 序列处理、审核与批量导出指南](sequence.md)
+
 ## R18 源码分支更新 · 2026-12-20
 
 [用户更新与首次连接](../README.md#r18) · [Agent 操作手册](agent_manual.md) · [团队工程说明](engineering_r18.md)

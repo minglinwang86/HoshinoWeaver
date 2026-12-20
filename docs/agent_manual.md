@@ -1,6 +1,14 @@
-# R18 Agent 操作手册 · HoshinoWeaver 与 Argo
+# R19 Agent 操作手册 · HoshinoWeaver 与 Argo
 
-**适用范围**　`agent-adapted` 源码分支，主程序 `3e40ff3`。以下命令使用已安装依赖和算子的 Python 环境。分别在对应源码根目录执行。旧安装包先查询实际支持的命令。MCP 是可选入口，以下流程可单独使用 CLI。
+## 按序列处理与续算
+
+主程序可以把已准备的全景底图、流星层和天空蒙版合成为成片，也可以直接处理已有画布。流星复核需要已有的检测记录。关闭焦距优化后，长序列求解回退也保持焦距锁定。
+
+先用 `python launcher.py commands` 获取 `data.sequence`。用 `sequence-check --summary` 检查素材，在确定参数前用 `alignment-probe` 试算。`sequence-review` 提供复核证据，`background-rank` 给出候选底图。两者不自动写回。`sequence-run` 先传 `plan:true`，确认写入范围后执行，续算使用相同目录并传 `resume:true`。独立转码用 `export-batch`。任务简报可用 `jobs status 任务编号 --summary` 或在 MCP 任务查询中传 `detail="summary"`。
+
+[R19 序列处理、审核与批量导出指南](sequence.md)
+
+**适用范围**　`agent-adapted` 源码分支。以下命令使用已安装依赖和算子的 Python 环境。分别在对应源码根目录执行。旧安装包先查询实际支持的命令。MCP 是可选入口，以下流程可单独使用 CLI。
 
 **本仓库是织此星辰。** 从第 2 节开始，全天域投影见第 5 节的主程序示例。第 3、4 节的命令需要另行使用 Argo。
 

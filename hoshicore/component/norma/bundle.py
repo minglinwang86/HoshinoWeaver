@@ -26,6 +26,7 @@ from scipy.optimize import least_squares
 from scipy.optimize._numdiff import approx_derivative
 from scipy.spatial.transform import Rotation
 
+from .alignment import RELAXED_POLICY_MAX_RESIDUAL_P90_PX
 from .detection import DetectedStars
 from .frame_align import (DEFAULT_BOOTSTRAP_SCALES, AlignmentCameraCandidate,
                           solve_star_alignment)
@@ -348,6 +349,29 @@ def _edge_residuals(edge: _BundleEdge, rotations: dict[int, NDArray[np.float64]]
     return np.arccos(np.clip(dots, -1.0, 1.0))
 
 
+def _check_locked_fallback(edges: Sequence[_BundleEdge],
+                           poses: dict[int, NDArray[np.float64]],
+                           camera: BaseCameraModel, reference: int) -> None:
+    """A fixed calibration must still fit observations in both images."""
+    if len(poses) < 2 or _connected_component(edges, reference) != set(poses):
+        raise BundleAdjustmentError("locked camera poses are disconnected")
+    for edge in edges:
+        rotation = poses[edge.second_index] @ poses[edge.first_index].T
+        a, b = edge.first_pts, edge.second_pts
+        if not len(a):
+            raise BundleAdjustmentError("locked camera edge has no observations")
+        to_b = camera.project(camera.unproject(a) @ rotation.T)
+        to_a = camera.project(camera.unproject(b) @ rotation)
+        distances = np.maximum(np.linalg.norm(to_b - b, axis=1),
+                               np.linalg.norm(to_a - a, axis=1))
+        p90 = np.percentile(distances, 90)
+        if not np.isfinite(p90) or p90 > RELAXED_POLICY_MAX_RESIDUAL_P90_PX:
+            raise BundleAdjustmentError(
+                f"locked camera edge {edge.first_index}->{edge.second_index} "
+                f"reprojection P90 is {p90:.2f} px "
+                f"(limit {RELAXED_POLICY_MAX_RESIDUAL_P90_PX:.2f} px)")
+
+
 def _coverage_precheck(edges: Sequence[_BundleEdge], policy: CameraOptimizationPolicy,
                        camera: BaseCameraModel) -> None:
     if not policy.optimize_distortion:
@@ -491,7 +515,9 @@ def _vote_for_scale(votes: dict[float, int], selected: float) -> None:
 
 
 def _sequence_scales(frames: Sequence[BundleFrame]) -> tuple[float, ...]:
-    """Keep reliable perspective EXIF/provided sequences at scale 1.0."""
+    """Only bootstrap scale when a camera parameter may actually move."""
+    if not any(frame.candidate.optimization_policy.optimize_focal for frame in frames):
+        return (1.0,)
     reliable_perspective = all(
         not isinstance(frame.candidate.camera, FisheyeCameraModel)
         and frame.candidate.init_source in ("exif", "provided")
@@ -956,8 +982,9 @@ def _solve_single_stage(
     # Pair-scale voting estimates the projection scale needed to establish
     # reliable rotations. Use the same consensus as the shared-camera BA
     # starting point instead of discarding it after edge construction.
-    camera = camera.with_focal_length(
-        camera.intrinsics.focal_length_mm * sequence_scale)
+    if policy.optimize_focal:
+        camera = camera.with_focal_length(
+            camera.intrinsics.focal_length_mm * sequence_scale)
     accepted = [edge for edge in edges if edge.error is None]
 
     # Only the reference-connected component has a defined reference-relative
@@ -980,12 +1007,21 @@ def _solve_single_stage(
         if not can_fallback:
             raise
         fallback_reason = str(exc)
-        solve_mode = "focal_fallback"
-        solved_policy = _FOCAL_FALLBACK_POLICY
+        if policy.optimize_focal:
+            solve_mode = "focal_fallback"
+            solved_policy = _FOCAL_FALLBACK_POLICY
+        elif reference.candidate.init_source in ("manual", "provided", "exif"):
+            # A fallback may only remove degrees of freedom.
+            solve_mode = "fixed_camera_fallback"
+            solved_policy = ROTATION_ONLY_POLICY
+        else:
+            raise
         solved_camera, rotations, retained, condition = (
             _solve_bundle_parameters(
                 accepted, reference_frame_index, component, camera,
                 solved_policy, max_nfev))
+        if not policy.optimize_focal:
+            _check_locked_fallback(retained, rotations, solved_camera, reference_frame_index)
     return _assemble_plan(
         by_index, reference_frame_index, edges, retained, solved_camera,
         rotations, solved_policy, condition, solve_mode, fallback_reason)

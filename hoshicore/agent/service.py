@@ -33,6 +33,7 @@ import yaml
 from loguru import logger
 
 from .ai_protocol import EXIT_CODES, SCHEMA_VERSION, ServiceError, envelope, recent_jobs
+from .job_summary import summarize_job, validate_detail
 from .frame_review import review_frames
 from .review_advice import review_page
 from hoshicore.component.exif import CommonExifTags, _parse_rational, read_exif_data
@@ -1388,8 +1389,9 @@ def _job_accessible(folder: Path, policy: PathPolicy | None) -> bool:
 
 
 def job_status(job_id: str, wait_s: float = 0, *,
-               policy: PathPolicy | None = None) -> dict[str, Any]:
+               policy: PathPolicy | None = None, detail: str = "full") -> dict[str, Any]:
     """读取任务状态；wait_s 大于 0 时最多等待这么久，任务结束就立即返回。"""
+    validate_detail(detail)
     folder = _job_path(job_id)
     if not _job_accessible(folder, policy):
         raise ServiceError("PATH_NOT_ALLOWED", "任务不属于当前允许目录", field="job_id")
@@ -1399,7 +1401,7 @@ def job_status(job_id: str, wait_s: float = 0, *,
     while True:
         status = _read_status(folder)
         if status["state"] != "running" or time.monotonic() >= deadline:
-            return status
+            return summarize_job(status) if detail == "summary" else status
         time.sleep(min(0.5, max(0.0, deadline - time.monotonic())))
 
 
@@ -1902,3 +1904,8 @@ def set_public_setting(keys, key, value, enabled=True, *, policy=None):
         _USER_SETTINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
         save_settings({key: new}, path=_USER_SETTINGS_PATH)
     return dict(key=key, old=old, new=new)
+
+def sequence(command, request, policy, *, summary=False):
+    """Enforce the existing local file policy for both CLI and MCP."""
+    from .sequence_service import execute
+    return execute(command, request, policy.check, policy.check, summary=summary)

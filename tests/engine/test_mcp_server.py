@@ -67,8 +67,9 @@ def test_stdio_pipeline(sdk, tmp_path, request_data):
     async def run():
         async with sdk.Client(server, read_timeout_seconds=60) as client:
             tools = {t.name: t for t in (await client.list_tools()).tools}
-            writable = {"render_allsky", "start_run", "cancel_run", "create_sky_mask", "edit_sky_mask"}
-            assert set(tools) == writable | {"list_workflows", "get_workflow_schema",
+            writable = {"export_batch", "run_sequence", "render_allsky", "start_run", "cancel_run", "create_sky_mask", "edit_sky_mask"}
+            assert set(tools) == writable | {"check_sequence", "probe_alignment", "review_sequence", "rank_backgrounds",
+                                             "list_workflows", "get_workflow_schema",
                                              "check_inputs", "plan_run", "get_run",
                                              "preview_image", "diagnose", "list_jobs", "list_settings", "review_meteor_candidates",
                                              "review_meteor_frames", "evaluate_meteors", "get_run_events"}

@@ -145,3 +145,11 @@ python launcher.py jobs events JOB_ID --cursor 0 --limit 50 --allow-root /data/n
 ## 全景流星雨
 
 用 allsky 或 render_allsky 进行全天域重投影和独立流星层微调。现有底图使用 input_space=canvas。检查 sky_mask、参考尺寸和裁切统计。 单独移位会改变观测位置，只有用户明确要求时才执行。详见[命令和参数](../../docs/allsky.md)。
+
+## 按序列处理与续算
+
+主程序可以把已准备的全景底图、流星层和天空蒙版合成为成片，也可以直接处理已有画布。流星复核需要已有的检测记录。关闭焦距优化后，长序列求解回退也保持焦距锁定。
+
+先用 `python launcher.py commands` 获取 `data.sequence`。用 `sequence-check --summary` 检查素材，在确定参数前用 `alignment-probe` 试算。`sequence-review` 提供复核证据，`background-rank` 给出候选底图。两者不自动写回。`sequence-run` 先传 `plan:true`，确认写入范围后执行，续算使用相同目录并传 `resume:true`。独立转码用 `export-batch`。任务简报可用 `jobs status 任务编号 --summary` 或在 MCP 任务查询中传 `detail="summary"`。
+
+[序列命令与 MCP 请求示例](../../docs/sequence.md)

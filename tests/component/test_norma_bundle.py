@@ -450,7 +450,8 @@ def test_bundle_plan_jointly_recovers_relative_rotations(monkeypatch):
     ]
     np.testing.assert_allclose(plan.frame(2).rotation_ref_to_src, rotations[2],
                                atol=1e-5)
-    assert plan.shared_camera.intrinsics.focal_length_mm == pytest.approx(26.0)
+    # A non-unit vote may not change the explicitly locked focal length.
+    assert plan.shared_camera.intrinsics.focal_length_mm == pytest.approx(20.0)
     assert not plan.frame(2).rotation_ref_to_src.flags.writeable
     assert plan.accepted_edge_count == 2
     assert plan.frame(3).rotation_ref_to_src is None
@@ -636,3 +637,55 @@ def test_two_stage_plan_skips_segments_without_free_poses(
                              camera_solve_frames=32, edge_topology="dense")
     assert [item.status for item in plan.frames] == [
         FrameAlignmentStatus.SOLVED] * frame_count
+
+
+@pytest.mark.parametrize('sample_count', [None, 3])
+def test_locked_lens_fallback_never_unlocks_focal(monkeypatch, sample_count):
+    camera = _camera()
+    candidate = AlignmentCameraCandidate(
+        camera, CameraOptimizationPolicy(False, True, False, 4), "manual")
+    points = np.random.default_rng(42).uniform(10., 70., (20, 2))
+    stars = DetectedStars(points, np.ones(len(points)))
+    frames = [BundleFrame(i, stars, candidate) for i in range(5)]
+    attempted = []
+    actual = bundle_module._solve_bundle_parameters
+
+    def fake_edge(a, b, seed, scales):
+        assert tuple(scales) == (1.,)
+        return _BundleEdge(a.index, b.index, points, points, np.eye(3))
+
+    def solve(edges, ref, component, seed, policy, budget):
+        assert seed.intrinsics.focal_length_mm == 20
+        assert not policy.optimize_focal
+        attempted.append(policy.optimize_distortion)
+        if policy.optimize_distortion:
+            raise BundleAdjustmentError('distortion bound')
+        return actual(edges, ref, component, seed, policy, budget)
+
+    monkeypatch.setattr(bundle_module, "_make_edge", fake_edge)
+    monkeypatch.setattr(bundle_module, "_solve_bundle_parameters", solve)
+    result = build_bundle_plan(frames, 0, camera_solve_frames=sample_count)
+    assert attempted == [True, False]
+    assert result.shared_camera.intrinsics.focal_length_mm == 20
+    if sample_count is None:
+        assert result.camera_solve_mode == "fixed_camera_fallback"
+
+
+def test_locked_lens_rejects_bad_poses():
+    points = np.arange(24, dtype=float).reshape(-1, 2)
+    edge = _BundleEdge(0, 1, points, points + [8., 0.], np.eye(3))
+    with pytest.raises(BundleAdjustmentError, match="P90 is 8.00 px"):
+        bundle_module._check_locked_fallback(
+            [edge], {0: np.eye(3), 1: np.eye(3)}, _camera(), 0)
+
+
+def test_locked_lens_ignores_non_unit_scale_returned_by_matcher(monkeypatch):
+    camera = _camera()
+    candidate = AlignmentCameraCandidate(
+        camera, CameraOptimizationPolicy(False, False, False, 0), "manual")
+    points = np.random.default_rng(42).uniform(10., 70., (24, 2))
+    frames = [BundleFrame(i, DetectedStars(points, np.ones(24)), candidate) for i in range(2)]
+    edge = _BundleEdge(0, 1, points, points, np.eye(3))
+    monkeypatch.setattr(bundle_module, "_build_edges", lambda *a, **k: ([edge], 1.3))
+    plan = build_bundle_plan(frames, 0)
+    assert plan.shared_camera.intrinsics.focal_length_mm == 20

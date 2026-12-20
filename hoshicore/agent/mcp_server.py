@@ -151,11 +151,11 @@ def create_server(policy: service.PathPolicy, *, workflow_files=(), allowed_sett
         return result("jobs.events", service.job_events(job_id, cursor, limit, policy=policy))
 
     @tool("jobs.status")
-    def get_run(job_id: str, wait_s: float = 0) -> CallToolResult:
-        """Wait up to 30 seconds. On completion inspect data.state, data.result and warnings."""
+    def get_run(job_id: str, wait_s: float = 0, detail: str = "full") -> CallToolResult:
+        """Poll for up to 30 seconds. Use detail=summary for counts, warnings and first failure."""
         if not 0 <= wait_s <= 30:
             raise service.ServiceError("INVALID_VALUE", "wait_s 应在 0 到 30 之间", field="wait_s")
-        return result("jobs.status", service.job_status(job_id, wait_s, policy=policy))
+        return result("jobs.status", service.job_status(job_id, wait_s, policy=policy, detail=detail))
 
     @tool("jobs.cancel", writes=True)
     def cancel_run(job_id: str) -> CallToolResult:
@@ -186,6 +186,48 @@ def create_server(policy: service.PathPolicy, *, workflow_files=(), allowed_sett
         """Report runtime capabilities, model availability and local dependency warnings."""
         data, warnings = service.diagnose()
         return result("doctor", data, warnings=warnings)
+
+    @tool("sequence-check")
+    def check_sequence(request: dict[str, Any]) -> CallToolResult:
+        """Check local image headers, unfinished downloads, time gaps and focal conflicts.
+        Inputs: images (directory or list), options, summary.
+        """
+        return result("sequence-check", service.sequence("sequence-check", request, policy))
+
+    @tool("alignment-probe")
+    def probe_alignment(request: dict[str, Any]) -> CallToolResult:
+        """Try up to four camera settings on a limited star sample. Never writes project settings.
+        Inputs: images (directory or list), options, summary.
+        """
+        return result("alignment-probe", service.sequence("alignment-probe", request, policy))
+
+    @tool("sequence-review")
+    def review_sequence(request: dict[str, Any]) -> CallToolResult:
+        """Review a detections JSON object or path for recurring positions, motion and optical artifacts.
+        Inputs: images (directory or list), options, summary.
+        """
+        return result("sequence-review", service.sequence("sequence-review", request, policy))
+
+    @tool("background-rank")
+    def rank_backgrounds(request: dict[str, Any]) -> CallToolResult:
+        """Score backgrounds with thumbnails and optional normalized projected boxes.
+        Inputs: images (directory or list), options, summary.
+        """
+        return result("background-rank", service.sequence("background-rank", request, policy))
+
+    @tool("export-batch", writes=True)
+    def export_batch(request: dict[str, Any]) -> CallToolResult:
+        """Export a single rendered image to a new folder. Set options.resume to verify existing files.
+        Inputs: images (one path in a list), output, options, summary.
+        """
+        return result("export-batch", service.sequence("export-batch", request, policy))
+
+    @tool("sequence-run", writes=True)
+    def run_sequence(request: dict[str, Any]) -> CallToolResult:
+        """Run or resume validated sequence stages. Use stages, output and optional plan, resume and source.
+        Stage names: sequence-check, alignment-probe, sequence-review, background-rank, render, export-batch.
+        """
+        return result("sequence-run", service.sequence("sequence-run", request, policy))
 
     return server
 

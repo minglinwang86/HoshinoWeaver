@@ -9,10 +9,11 @@ import sys
 from loguru import logger as default_logger
 
 from . import service
+from .sequence_service import COMMANDS as SEQUENCE_COMMANDS
 
 
 SUBCOMMANDS = ("commands", "allsky", "meteor-box", "workflows", "schema", "check", "plan", "run", "jobs", "preview",
-               "mask", "settings", "doctor", "mcp", "meteor-evaluate", "mask-edit", "meteor-review", "meteor-frames")
+               "mask", "settings", "doctor", "mcp", "meteor-evaluate", "mask-edit", "meteor-review", "meteor-frames", *SEQUENCE_COMMANDS)
 
 
 class _JsonParser(argparse.ArgumentParser):
@@ -52,6 +53,10 @@ def _subcommand_parser() -> _JsonParser:
         return commands.add_parser(name, help=text, description=text,
                                    parents=[common, *parents])
 
+    for name, description in SEQUENCE_COMMANDS.items():
+        sub = add(name, description)
+        sub.add_argument("--request", required=True, help="JSON file or stdin (-)")
+        sub.add_argument("--summary", action="store_true")
     from .review_box import add_box_arguments
     add_box_arguments(add("meteor-box", "把流星预览选框换算为原图审核草案"))
     sub = add("allsky", "全天域重投影，或在现有画布上按编号移动并叠加独立流星层")
@@ -91,6 +96,7 @@ def _subcommand_parser() -> _JsonParser:
     action.add_argument("--cursor", type=int, default=0)
     action.add_argument("--limit", type=int, default=50)
     action = actions.add_parser("status", parents=[common])
+    action.add_argument("--summary", action="store_true", help="仅显示进度、统计和首条失败")
     action.add_argument("job_id")
     action.add_argument("--wait", type=float, default=0, metavar="SECONDS")
     action = actions.add_parser("cancel", parents=[common])
@@ -188,6 +194,9 @@ def _run_subcommand(args, write) -> dict:
     if command == "commands":
         from .cli_catalog import describe
         return service.envelope(command, describe(_subcommand_parser(), "main"))
+    if command in SEQUENCE_COMMANDS:
+        return service.envelope(command, service.sequence(
+            command, _request_object(args, policy), policy, summary=args.summary))
     if command == "meteor-box":
         from .review_box import draft_box
         return service.envelope(command, draft_box(
@@ -257,7 +266,8 @@ def _run_subcommand(args, write) -> dict:
             return service.envelope(name, service.job_events(args.job_id, args.cursor, args.limit, policy=access))
         if args.action == "cancel":
             return service.envelope(name, service.cancel_job(args.job_id, policy=access))
-        return service.envelope(name, service.job_status(args.job_id, args.wait, policy=access))
+        detail = "summary" if args.summary else "full"
+        return service.envelope(name, service.job_status(args.job_id, args.wait, policy=access, detail=detail))
     if command == "run" and args.job:
         return service.run_job(args.job)
 

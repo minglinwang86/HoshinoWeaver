@@ -16,6 +16,27 @@ HoshinoWeaver (织此星辰, HNW) 是一个为天文摄影设计的通用图像�
 
 访问 [官网](https://hoshinoweaver.springcitystudio.top/) 以了解更多最新信息。
 
+<a id="r19"></a>
+
+## Agent 适配版 R19 更新说明
+
+**让助手先检查整组照片，再决定如何处理。** 你可以直接说“检查这个目录的照片，列出拍摄间隔异常和镜头冲突，先不要合成”。助手可以通过本机命令行完成检查，也可连接 MCP。先运行 `python launcher.py commands`，检查 `data.sequence` 是否提供以下入口。
+
+把 `{"images":"D:/night/photos"}` 保存为 `D:/night/check.json`，将示例目录换成自己的目录。
+
+~~~powershell
+python launcher.py sequence-check --request "D:/night/check.json" --allow-root D:/night --summary
+~~~
+
+连接本地 MCP 后，调用 `check_sequence`，工具参数用 `{"request":{"images":"D:/night/photos","summary":true}}`。
+
+- **检查和试算**　`sequence-check` 标出未完成的下载、尺寸差异和拍摄断点。`alignment-probe` 在少量照片上比较镜头参数，完整序列仍需验证。
+- **辅助审核**　`sequence-review` 按重复位置、轨迹及其他疑点整理候选，保留人工决定。`background-rank` 列出推荐底图和评分依据。
+- **合成与导出**　`sequence-run` 支持预演和校验续算。主程序可以把已准备的全景底图、流星层和天空蒙版合成为成片，也可以直接处理已有画布。流星复核需要已有的检测记录。`export-batch` 可同时输出 JPG、PNG 和 TIFF。
+- **问题修复**　关闭焦距优化后，长序列求解回退也保持焦距锁定。后台任务可用 `jobs status 任务编号 --summary` 查询进度、计数和首条失败信息。
+
+[命令行与 MCP 完整示例](docs/sequence.md) · [Agent 操作手册](docs/agent_manual.md) · [首次连接](#r18)
+
 <a id="r18"></a>
 
 ## Agent 适配版 R18 更新说明

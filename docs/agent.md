@@ -1,5 +1,7 @@
 # HoshinoWeaver | AI 助手与 MCP
 
+[R19 序列处理、审核与批量导出指南](sequence.md)
+
 [R18 用户更新与首次连接](../README.md#r18) · [Agent 操作手册](agent_manual.md) · [团队工程说明](engineering_r18.md)
 
 [全景流星雨与位置微调命令](allsky.md)
@@ -57,7 +59,7 @@ python -m pip install "mcp>=2.4,<3"
 
 ## 工具与实际请求
 
-默认提供 **18 个工具**。启动端逐项允许更改设置后，最多 **19 个**。可执行堆栈降噪、校准叠加、对齐叠加、延时降噪、星轨叠加和星轨延时这 6 个内置工作流。下面的例子允许读写两个目录，默认不开放全局设置写入。
+默认提供 **24 个工具**。启动端逐项允许更改设置后，最多 **25 个**。可执行堆栈降噪、校准叠加、对齐叠加、延时降噪、星轨叠加和星轨延时这 6 个内置工作流。下面的例子允许读写两个目录，默认不开放全局设置写入。
 
 ~~~sh
 python /opt/HoshinoWeaver/launcher.py mcp --allow-root /data/night --allow-root /data/results

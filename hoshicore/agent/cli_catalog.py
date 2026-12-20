@@ -48,10 +48,10 @@ def describe(parser, product):
         # Argo encodes job actions as choices rather than separate parsers.
         jobs = commands.pop("jobs")
         for action, fields in {"list": ("limit",), "events": ("job_id", "limit", "cursor"),
-                               "status": ("job_id", "wait_s"), "cancel": ("job_id", "wait_s")}.items():
+                               "status": ("job_id", "wait_s", "summary"), "cancel": ("job_id", "wait_s")}.items():
             args = []
             for item in jobs["arguments"]:
-                if item["name"] in ("action", "job_id", "wait_s", "limit", "cursor") and item["name"] not in fields:
+                if item["name"] in ("action", "job_id", "wait_s", "limit", "cursor", "summary") and item["name"] not in fields:
                     continue
                 if item["name"] == "job_id":
                     item = dict(item, required=True)
@@ -66,7 +66,8 @@ def describe(parser, product):
               {"workflows": ["workflows"], "parameters": ["schema", "WORKFLOW", "--all"],
                "settings": ["settings", "list", "--public"],
                "run": ["先 plan 检查 runnable。后台运行用 run --detach，随后 jobs status。"]})
-    return dict(product=product, prefix=["launcher.py"] + (["argo"] if argo else []),
+    from .sequence_service import describe as sequence_spec
+    return dict(sequence=sequence_spec(), product=product, prefix=["launcher.py"] + (["argo"] if argo else []),
                 commands=commands, discover=guides, exit_codes=EXIT_CODES,
                 stdin=["--request", "-"],
                 review_box={"command": "box" if argo else "meteor-box",

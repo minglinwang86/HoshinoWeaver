@@ -1,5 +1,7 @@
 # HoshinoWeaver | AI 助手与 MCP
 
+[R18 用户更新与首次连接](../README.md#r18) · [Agent 操作手册](agent_manual.md) · [团队工程说明](engineering_r18.md)
+
 [全景流星雨与位置微调命令](allsky.md)
 
 > 检查昨晚的星空连拍，先告诉我有没有坏片和输出冲突。以第一张为参考，对齐后做均值叠加，保留原片。

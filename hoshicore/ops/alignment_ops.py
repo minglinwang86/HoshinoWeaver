@@ -44,16 +44,11 @@ class StarAlignmentOp(FilterBaseOp):
     EXECUTOR = "cpu"
     INPUTS: dict[str, Any] = {
         "data": {"type": "sequence"},
-        "fnames": {"type": "sequence", "required": False},
         "exifs": {"type": "sequence", "required": False},
     }
     CONFIGS: dict[str, Any] = {
         "star_detection_mode": {"type": "str", "default": "auto"},
         "star_detection_recovery": {"type": "bool", "default": True},
-        "wcs_mode": {"type": "str", "default": "off"},
-        "wcs_stars_per_region": {"type": "int", "default": 9},
-        "wcs_timeout_s": {"type": "int", "default": 30},
-        "reference_path": {"type": "str", "default": None},
         "reference":        {"type": "image",  "required": True},
         "mask":             {"type": "image",  "default": None},
         "reference_exif":   {"type": "exif",   "default": None},
@@ -201,7 +196,6 @@ class StarAlignmentOp(FilterBaseOp):
                 f"{self.name}: lens type(s) {requested_lens} were not used "
                 f"because camera_setup_mode='auto' infers the projection from "
                 f"EXIF; set camera_setup_mode='manual' to use them")
-
         ref_detection = await self._run_cpu(
             StarDetectionCache.from_image, ref_arr,
             star_detection_mode=configs.get("star_detection_mode", "auto"),
@@ -219,15 +213,6 @@ class StarAlignmentOp(FilterBaseOp):
             ref_refine_stars = await self._run_cpu(
                 lambda: ref_detection.median_stars)
             ref_refine_geo = GeometryView(ref_refine_stars, ref_camera)
-
-        # WCS can compare star positions but never supplies geometry or pixels.
-        wcs = None
-        if configs.get("wcs_mode", "off") != "off":
-            from ..component.norma.wcs_direct import DirectWCS
-            cancel = self._cancel_event.is_set if self._cancel_event is not None else None
-            wcs = DirectWCS(configs, cancel)
-            await self._run_cpu(wcs.prepare, configs.get("reference_path"), ref_arr,
-                                target_mask, ref_camera)
         path_name = ("fixed-camera homography fast path"
                      if method == "homography" else "camera model path")
         logger.info(
@@ -255,7 +240,6 @@ class StarAlignmentOp(FilterBaseOp):
                 except StreamExhausted:
                     pass
 
-            source_path = await data["fnames"] if "fnames" in data else None
             frame_arr = frame.data if isinstance(frame, FloatImage) else frame
             mask_kwargs = {}
             if configured_mask is not None:
@@ -311,10 +295,6 @@ class StarAlignmentOp(FilterBaseOp):
                         target_mask=target_mask,
                     )
 
-                if wcs is not None:
-                    await self._run_cpu(wcs.verify, source_path, frame_arr, source_mask,
-                                        target_mask, aligned_arr, src_camera)
-
                 aligned = (FloatImage(data=aligned_arr, dtype=frame.dtype)
                            if isinstance(frame, FloatImage) else aligned_arr)
                 await self._broadcast_outputs(
@@ -332,12 +312,6 @@ class StarAlignmentOp(FilterBaseOp):
 
             self.tracker.update(self.name)
 
-        if wcs is not None:
-            report = wcs.report(aligned_count, skipped_count)
-            logger.bind(wcs_report=report).info("WCS verification of native alignment {}", report)
-            if report["fallback"]:
-                logger.warning("WCS could not verify {} natively aligned frames",
-                               report["fallback"])
         logger.info(
             f"{self.name}: aligned {aligned_count} frames, "
             f"skipped {skipped_count}")

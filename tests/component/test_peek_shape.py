@@ -7,9 +7,6 @@ import pytest
 import tifffile
 from astropy.io import fits
 
-# [原代码] 修改前：
-# from hoshicore.component.image_io import load_tiff_preview, peek_shape
-# [修改后]
 from hoshicore.component.image_io import (UnreadableImagesError, UnsupportedRawError,
                                           load_fits_preview, load_img, load_tiff_preview,
                                           peek_shape, scan_all_exif)

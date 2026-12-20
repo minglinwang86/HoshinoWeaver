@@ -30,9 +30,6 @@ from ..component.norma.geometry_view import StarDetectionCache
 from ..component.norma.wavelet_recovery import (
     RECOVERY_PROBE_FRAMES, select_wavelet_recovery)
 from ..component.norma.intrinsics_from_exif import lens_type_from_exif
-# [原代码] 修改前：
-# from ..component.queue import StreamExhausted
-# [修改后]
 from ..component.queue import CancellationError, StreamExhausted
 from ..engine.registry import register_op
 from .base import BaseOp, FilterBaseOp
@@ -294,14 +291,8 @@ class BundleAdjustmentOp(BaseOp):
     INPUTS: dict[str, Any] = {
         "data": {"type": "sequence"},
         "exifs": {"type": "sequence", "required": False},
-        "fnames": {"type": "sequence", "required": False},
     }
     CONFIGS: dict[str, Any] = {
-        "wcs_mode": {"type": "str", "default": "off"},
-        "wcs_stars_per_region": {"type": "int", "default": 9},
-        "wcs_timeout_s": {"type": "int", "default": 30},
-        "wcs_solve_frames": {"type": "int", "default": 0},
-        "wcs_loader": {"type": "dict", "default": {}},
         "star_detection_mode": {"type": "str", "default": "auto"},
         "star_detection_recovery": {"type": "bool", "default": True},
         "mask": {"type": "image", "default": None},
@@ -385,8 +376,6 @@ class BundleAdjustmentOp(BaseOp):
         detection_mask = None
         detection_mask_shape = None
         observations = []
-        wcs_mode = configs.get("wcs_mode", "off")
-        paths = []
         recovery_enabled = configs.get("star_detection_recovery", True)
         recovery_probes = []
         recovery_profile = None if recovery_enabled else "strict"
@@ -411,10 +400,6 @@ class BundleAdjustmentOp(BaseOp):
                 image = await data["data"]
             except StreamExhausted:
                 break
-            if "fnames" in data:
-                path = await data["fnames"]
-                if wcs_mode != "off":
-                    paths.append(path)
             exif_obj = None
             if exifs_active:
                 try:
@@ -514,21 +499,8 @@ class BundleAdjustmentOp(BaseOp):
                 None if configured_max_pairs is None
                 or int(configured_max_pairs) <= 0
                 else int(configured_max_pairs))
-            build = build_bundle_plan
-            if wcs_mode != "off":
-                from ..component.norma.bundle_wcs import build_assisted_plan
-                build = partial(build_assisted_plan, build_bundle_plan,
-                                paths=paths, shape=reference_array_shape[:2], mode=wcs_mode,
-                                per_region=configs.get("wcs_stars_per_region", 9),
-                                timeout=configs.get("wcs_timeout_s", 30),
-                                solve_frames=configs.get("wcs_solve_frames", 0),
-                                normalized=bool((configs.get("wcs_loader") or {}).get("normalize_landscape")),
-                                cancel=self._cancel_event.is_set if self._cancel_event is not None else None)
             plan = await self._run_cpu(
-                # [原代码] 修改前：
-                # build_bundle_plan, frames,
-                # [修改后]
-                build, frames,
+                build_bundle_plan, frames,
                 reference_frame_index=reference_index,
                 pair_offsets=pair_offsets,
                 max_pairs_per_edge=max_pairs_per_edge,
@@ -538,13 +510,6 @@ class BundleAdjustmentOp(BaseOp):
                 edge_topology=edge_topology,
                 max_pair_offset=max_pair_offset,
                 max_nfev=configs.get("max_nfev", 2000))
-        # [原代码] 修改前：
-        # except BundleAdjustmentError:
-        # [修改后]
-        # [原代码] 修改前：
-        # except (BundleAdjustmentError, CancellationError):
-        #     raise
-        # [修改后]
         except BundleAdjustmentError as exc:
             if init_source in ESTIMATED_CAMERA_SOURCES:
                 raise FocalLengthUnknownError(
@@ -691,10 +656,6 @@ class BundleReferenceRemapOp(FilterBaseOp):
             raise ValueError(
                 "second image load length differs from AlignmentPlan: "
                 f"got {seen_count}, expected {len(plan.frames)}")
-        # [原代码] 修改前：
-        # await self._broadcast_outputs({
-        #     "remap_report": BundleRemapReport(tuple(reports))})
-        # [修改后]
         report = BundleRemapReport(tuple(reports))
         logger.bind(remap_report=report).info(
             "{}: remapped {}/{} frames", self.name, sum(r.emitted for r in reports), seen_count)

@@ -67,8 +67,6 @@ def format_bundle_window_report(
         f"{len(explicit_insufficient) + len(legacy_insufficient)} "
         "insufficient contributors",
     ]
-    if plan.wcs_report is not None:
-        lines.append(f"WCS bundle: {plan.wcs_report}")
     if plan.camera_fallback_reason:
         lines.append(
             f"Camera fallback reason: {plan.camera_fallback_reason}")
@@ -156,7 +154,6 @@ class BundleCameraSummary:
     focal_metadata_ratio: Optional[float] = None
     star_detection_profile: str = "strict"
     star_recovery_probe_fractions: tuple[float, ...] = ()
-    wcs_report: dict | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -197,7 +194,6 @@ def build_bundle_frame_rotation_export(
         focal_metadata_ratio=plan.focal_metadata_ratio,
         star_detection_profile=plan.star_detection_profile,
         star_recovery_probe_fractions=plan.star_recovery_probe_fractions,
-        wcs_report=plan.wcs_report,
     )
 
     def _readonly(rotation: Optional[NDArray[np.float64]]):
@@ -281,8 +277,6 @@ class BundleFrameRotationExportSaveOp(BaseOp):
             raise TypeError("export must be a BundleFrameRotationExport")
         output_path = configs["output_path"]
         payload = dataclasses.asdict(export)
-        if export.camera.wcs_report is None:
-            payload["camera"].pop("wcs_report", None)
         await self._run_cpu(self._write_json, output_path, payload)
         logger.info("Wrote frame rotation export to {}", output_path)
         await self._broadcast_outputs({"result": output_path})

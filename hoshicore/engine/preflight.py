@@ -198,9 +198,6 @@ def _estimate_dag_resources(
             continue
         node_configs = _resolve_node_configs(node_spec, effective_configs, op_cls)
         mem, disk = op_cls.estimate_resources(
-            # [原代码] 修改前：
-            # node_configs, frame_bytes, n_frames, dtype_bytes)
-            # [修改后]
             node_configs, frame_bytes, (node_frames or {}).get(node_name, n_frames),
             dtype_bytes)
         if log_details and (mem != 0 or disk != 0):
@@ -237,9 +234,6 @@ def _simulate_post_fallback(
         simulated[fx.config_key] = fx.proposed_value
 
     return _estimate_dag_resources(
-        # [原代码] 修改前：
-        # dag, simulated, registry, frame_bytes, n_frames, dtype_bytes)
-        # [修改后]
         dag, simulated, registry, frame_bytes, n_frames, dtype_bytes,
         node_frames=node_frames)
 
@@ -335,10 +329,6 @@ def _resource_check(
     registry = op_registry or REGISTERED_OP
 
     # 1. Peek frame shape
-    # [原代码] 修改前：
-    # fnames = global_inputs.get("fnames")
-    # if not fnames or not isinstance(fnames, (list, tuple)) or len(fnames) == 0:
-    # [修改后]
     if not image_sequences(global_inputs):
         return (
             CheckResult(check_name=RESOURCE_CHECK_NAME, issues=[]),
@@ -350,9 +340,6 @@ def _resource_check(
         )
 
     try:
-        # [原代码] 修改前：
-        # shape, dtype_bytes = peek_shape(fnames[0])
-        # [修改后]
         shape, dtype_bytes, n_frames = peek_input_frames(global_inputs)
     except (FileNotFoundError, ValueError, OSError) as e:
         logger.warning(f"[Preflight] 无法 peek 首帧: {e}")
@@ -369,17 +356,11 @@ def _resource_check(
     for dim in shape:
         frame_bytes *= dim
     frame_bytes *= dtype_bytes
-    # [原代码] 修改前：
-    # n_frames = len(fnames)
-    # [修改后]
     node_frames = _node_frame_counts(dag, global_inputs, n_frames)
 
     # 2. 遍历节点，累加资源估算
     breakdown = _estimate_dag_resources(
         dag, effective_configs, registry, frame_bytes, n_frames, dtype_bytes,
-        # [原代码] 修改前：
-        # log_details=True)
-        # [修改后]
         node_frames=node_frames, log_details=True)
     total_mem = breakdown.total_mem
     total_disk = breakdown.total_disk
@@ -439,9 +420,6 @@ def _resource_check(
         fixes = [i.fix for i in issues if i.fix]
         post = _simulate_post_fallback(
             dag, effective_configs, fixes,
-            # [原代码] 修改前：
-            # registry, frame_bytes, n_frames, dtype_bytes)
-            # [修改后]
             registry, frame_bytes, n_frames, dtype_bytes, node_frames)
         planner_report.post_fallback_non_chunk_mem = post.non_chunk_mem
 

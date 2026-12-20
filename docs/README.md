@@ -17,7 +17,7 @@ hoshicore 是 HoshinoWeaver (HNW) 的核心计算库，是星空序列图像的�
 
 ## 自动化入口
 
-[命令行与 MCP 指南](../skills/hoshinoweaver/SKILL.md)包括预演、后台任务和图像预览示例。入口 `launcher.py` 保持传统 YAML 调用方式，JSON 子命令和可选的 `hoshicore/mcp_server.py` 共用 `hoshicore/engine/service.py`。流程参数来自 `engine/inspect.py`，界面说明读取与输出预设位于 `hoshicore/engine/yaml_loader.py`、`hoshicore/engine/output_presets.py`。
+[命令行与 MCP 指南](../skills/hoshinoweaver/SKILL.md)包括预演、后台任务和图像预览示例。入口 `launcher.py` 保持传统 YAML 调用方式，JSON 子命令和可选的 `hoshicore/agent/mcp_server.py` 共用 `hoshicore/agent/service.py`。流程参数来自 `engine/inspect.py`，界面说明读取与输出预设位于 `hoshicore/engine/yaml_loader.py`、`hoshicore/engine/output_presets.py`。
 
 服务层负责参数、路径校验和后台任务。MCP 仅开放内置流程，要求明确的允许目录，并在接收请求与后台执行时禁用调用方提供的程序路径。任务查询和取消核对启动目录集合。开发测试使用 `python -m pytest tests/engine/test_service.py tests/engine/test_mcp_server.py`，完整的协议测试需要可选依赖 `mcp>=2.4,<3`。
 

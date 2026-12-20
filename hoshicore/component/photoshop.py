@@ -18,9 +18,6 @@ import time
 
 import numpy as np
 import psutil
-# [原代码] 修改前：
-# import pyexiv2
-# [修改后] 已移除
 import tifffile
 from loguru import logger
 

@@ -16,9 +16,6 @@ from hoshicore.engine.yaml_loader import load_ui_yaml
 from ui.styles import GROUP_BOX_STYLE, GROUP_HEADER_STYLE
 from ui.widgets import (ConfigSpec, RouteOptionSpec, RouteSpec,
                         create_config_row, create_route_selector)
-# [原代码] 修改前：
-# from ui.yaml_loader import load_ui_yaml
-# [修改后] 已移除
 from ui.mask_target import MaskTarget
 
 # ─── PanelSchema ─────────────────────────────────────────────────────────────
@@ -92,9 +89,6 @@ class PanelSchema:
                 _resolve(specs)
 
     def _parse_outputs(self, ui: dict, meta: dict | None = None):
-        # [原代码] 修改前：
-        # from ui.output_presets import IMAGE_FORMAT_PRESETS, VIDEO_FORMAT_PRESETS
-        # [修改后]
         from hoshicore.engine.output_presets import (IMAGE_FORMAT_PRESETS,
                                                      VIDEO_FORMAT_PRESETS)
         meta_configs = (meta or {}).get("configs", {})
@@ -703,10 +697,6 @@ class DynamicConfigPanel(QWidget):
                                                 left)
                         right = _apply_transform(spec.transform.get("right"),
                                                  right)
-                    # [原代码] 修改前：
-                    # result[param_key] = left
-                    # result[self._bound_pairs[bound_key]] = right
-                    # [修改后]
                     prefix = f"{route_key}.{current_option}"
                     result[f"{prefix}.{param_key}"] = left
                     result[f"{prefix}.{self._bound_pairs[bound_key]}"] = right

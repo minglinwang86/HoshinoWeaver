@@ -117,9 +117,6 @@ class MaskCanvas(QWidget):
             return
         point = self.image_point(event.position())
         self._fit_view = False
-        # [原代码] 修改前：
-        # self.scale = min(32., max(.005, self.scale * (1.15 if event.angleDelta().y() > 0 else 1 / 1.15)))
-        # [修改后]
         # 最小缩到适应窗口的一半，避免画面缩成一小块后难以找回
         height, width = self.document.mask.shape
         smallest = min(1., min(self.width() / width, self.height() / height) / 2)

@@ -8,9 +8,6 @@ import pytest
 
 pytest.importorskip("PySide6")
 from PySide6.QtCore import QPoint, QPointF, Qt
-# [原代码] 修改前：
-# from PySide6.QtGui import QColor, QImage, QPixmap
-# [修改后]
 from PySide6.QtGui import QColor, QImage, QPixmap, QWheelEvent
 from PySide6.QtTest import QSignalSpy, QTest
 from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton, QWidget

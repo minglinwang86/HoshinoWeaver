@@ -107,9 +107,6 @@ def load_img(file_path: str) -> Optional[np.ndarray]:
                 img = cv2.imdecode(np.fromfile(file_path, dtype=np.uint8),
                                    cv2.IMREAD_UNCHANGED)
         elif suffix in ("tif", "tiff"):
-            # [原代码] 修改前：
-            # img = tifffile.imread(file_path)
-            # [修改后]
             img = _read_tiff(file_path)
             if img.ndim == 3:
                 if img.shape[2] == 3:
@@ -127,9 +124,6 @@ def load_img(file_path: str) -> Optional[np.ndarray]:
                 data = np.asarray(data)
             if isinstance(data, np.ma.MaskedArray):
                 data = data.filled(0)
-            # [原代码] 修改前：
-            # img = np.ascontiguousarray(data)
-            # [修改后]
             # FITS is big-endian on disk; OpenCV and native kernels need host order.
             img = np.ascontiguousarray(data, dtype=data.dtype.newbyteorder("="))
             if img.ndim == 3 and img.shape[0] == 1:
@@ -138,20 +132,6 @@ def load_img(file_path: str) -> Optional[np.ndarray]:
                 # FITS stores color as (C, H, W) — transpose to (H, W, C)
                 if img.shape[0] in (3, 4):
                     img = np.transpose(img, (1, 2, 0))
-        # [原代码] 修改前：
-        #         # RGB → BGR to match OpenCV convention
-        #         if img.shape[2] >= 3:
-        #             img = img[:, :, ::-1].copy()
-        #             if img.shape[2] == 4:
-        #                 # 暂时丢弃A维度
-        #                 img = img[:, :, [2, 1, 0]].copy()
-        # else:
-        #     # load images with rawpy
-        #     with rawpy.imread(file_path) as raw:
-        #         img = raw.postprocess(
-        #             output_bps=16,
-        #             output_color=rawpy.rawpy.ColorSpace(4),
-        # [修改后]
                 # RGB(A) → BGR to match OpenCV convention，暂时丢弃A维度
                 if img.shape[2] in (3, 4):
                     img = img[:, :, [2, 1, 0]].copy()
@@ -183,9 +163,6 @@ def load_tiff_preview(
     if not 0 <= low_percentile < high_percentile <= 100:
         raise ValueError("Expected 0 <= low_percentile < high_percentile <= 100")
 
-    # [原代码] 修改前：
-    # image = np.asarray(tifffile.imread(file_path))
-    # [修改后]
     return _to_preview_rgb888(
         _read_tiff(file_path), low_percentile, high_percentile)
 
@@ -399,9 +376,6 @@ def peek_shape(file_path: str) -> tuple[tuple[int, ...], int]:
         (shape, dtype_bytes): shape 为 (H, W) 或 (H, W, C)，
         dtype_bytes 为每像素每通道字节数。
     """
-    # [原代码] 修改前：
-    # import os
-    # [修改后]
     file_path = os.fspath(file_path)
     if not os.path.isfile(file_path):
         raise FileNotFoundError(f"peek_shape: file not found: {file_path}")
@@ -416,24 +390,6 @@ def peek_shape(file_path: str) -> tuple[tuple[int, ...], int]:
             return tuple(page.shape), page.dtype.itemsize
 
     if suffix in ASTRO_SUFFIX:
-    # [原代码] 修改前：
-    #     with fits.open(file_path, memmap=True) as hdul:
-    #         for hdu in hdul:
-    #             if hdu.data is not None and hdu.data.ndim >= 2:
-    #                 shape = hdu.data.shape
-    #                 dtype_bytes = hdu.data.dtype.itemsize
-    #                 # FITS color is (C, H, W) — report as (H, W, C)
-    #                 if len(shape) == 3 and shape[0] in (3, 4):
-    #                     shape = (shape[1], shape[2], shape[0])
-    #                 return tuple(shape), dtype_bytes
-    #     raise ValueError(f"peek_shape: no image HDU found in {file_path}")
-    #
-    # if suffix in RAW_SUFFIX:
-    #     with rawpy.imread(file_path) as raw:
-    #         h = raw.sizes.height
-    #         w = raw.sizes.width
-    #         return (h, w, 3), 2
-    # [修改后]
         return _peek_fits(file_path)
 
     if suffix in RAW_SUFFIX:
@@ -453,14 +409,6 @@ def peek_shape(file_path: str) -> tuple[tuple[int, ...], int]:
         raise ValueError(f"peek_shape: unsupported format: {suffix}")
 
     # jpg, png, bmp, etc.
-    # [原代码] 修改前：
-    # img = PIL.Image.open(file_path)
-    # w, h = img.size
-    # bands = len(img.getbands())
-    # mode = img.mode
-    # img.close()
-    # dtype_bytes = 2 if mode in ("I;16", "I;16B") else 1
-    # [修改后]
     with open(file_path, "rb") as stream, PIL.Image.open(stream) as img:
         w, h = img.size
         bands = len(img.getbands())
@@ -516,9 +464,6 @@ class UnreadableImagesError(ValueError):
 
 
 @time_cost_warpper
-# [原代码] 修改前：
-# def scan_all_exif(fname_list: list[str]) -> list:
-# [修改后]
 def scan_all_exif(fname_list: list[str], raw_backend: str = "native") -> list:
     """
     快速检查输入，并给出一系列可能会导致叠加任务无法正常进行的风险提示。
@@ -556,9 +501,6 @@ def scan_all_exif(fname_list: list[str], raw_backend: str = "native") -> list:
         size = (shape[1], shape[0])  # (W, H)
         return dict(fname=fname, suffix=suffix, size=size, bits=dtype_bytes * 8)
 
-    # [原代码] 修改前：
-    # attr_list = list(map(_attrs, fname_list))
-    # [修改后]
     attr_list, failures = [], []
     for fname in fname_list:
         try:

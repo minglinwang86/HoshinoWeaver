@@ -8,9 +8,6 @@ import numpy as np
 from loguru import logger
 from numpy.typing import NDArray
 
-# [原代码] 修改前：
-# from .image_io import load_img
-# [修改后]
 from .image_io import UnreadableImagesError, load_img
 from .exif import read_exif_data
 from .queue import RichContextQueue
@@ -86,17 +83,10 @@ class ImgFileListLoader(BaseLoader):
                 and Path(item).suffix.lower().lstrip('.') in RAW_SUFFIX)
 
     def _load_frame(self, item, with_exif):
-        # [原代码] 修改前：
-        # return load_img(
-        #     os.fspath(item)), read_exif_data(item) if with_exif else None
-        # [修改后]
         image = load_img(os.fspath(item))
         if image is None and self.on_read_error == 'error':
             raise UnreadableImagesError(
                 [(os.fspath(item), ValueError('cannot be decoded'))])
-        # [原代码] 修改前：
-        # return image, read_exif_data(item) if with_exif else None
-        # [修改后]
         return image, read_exif_data(item) if with_exif and image is not None else None
 
     def load(self, item: str):

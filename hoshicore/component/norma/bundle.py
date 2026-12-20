@@ -44,11 +44,6 @@ class FocalLengthUnknownError(BundleAdjustmentError):
 
     def __init__(self, focal_equiv_mm: float, reason: str):
         self.focal_equiv_mm, self.reason = focal_equiv_mm, reason
-        # [原代码] 修改前：
-        # super().__init__(
-        #     f"照片中没有可用的焦距信息，程序按 35 mm 等效 {focal_equiv_mm:.0f} mm 估算后未能对齐。"
-        #     f"请手动填写镜头焦距和画幅（裁切）系数后重试。求解器报告：{reason}")
-        # [修改后]
         self.user_message = (
             f"照片中没有可用的焦距信息，程序按 35 mm 等效 {focal_equiv_mm:.0f} mm 估算后未能对齐。")
         super().__init__(f"{self.user_message}求解器报告：{reason}")
@@ -66,7 +61,6 @@ class BundleFrame:
     index: int
     stars: DetectedStars
     candidate: AlignmentCameraCandidate
-    wcs: object | None = dataclasses.field(default=None, repr=False, compare=False)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -100,8 +94,6 @@ class BAAlignmentPlan:
     focal_metadata_ratio: Optional[float] = None
     star_detection_profile: str = "strict"
     star_recovery_probe_fractions: tuple[float, ...] = ()
-
-    wcs_report: dict | None = None
 
     def frame(self, index: int) -> FrameAlignment:
         if index < 0 or index >= len(self.frames):
@@ -394,10 +386,6 @@ def _make_edge(first: BundleFrame, second: BundleFrame,
                bootstrap_scales: Sequence[float] = DEFAULT_BOOTSTRAP_SCALES,
                ) -> _BundleEdge:
     """Match one edge and refine only its initial relative rotation."""
-    if first.wcs is not None and second.wcs is not None:
-        # Record the original pair once for comparison after native BA.
-        # Neither the candidates nor any fitted WCS lens enter this solve.
-        first.wcs.observe(second.wcs)
     try:
         ref_candidate = dataclasses.replace(
             first.candidate, optimization_policy=_ROTATION_ONLY_POLICY)
@@ -1228,23 +1216,6 @@ def _solve_rotations_hierarchical(
     camera: BaseCameraModel,
     max_nfev: int,
 ) -> tuple[dict[int, NDArray[np.float64]], list[_BundleEdge]]:
-    # [原代码] 修改前：
-    # """Solve each segment between consecutive anchors as an independent
-    # two-point boundary value problem, instead of one full-sequence solve.
-    #
-    # ``anchor_rotations`` (already gauge-consistent, solved against this same
-    # fixed camera by ``solve_anchor_camera_and_rotations``) fixes both ends of
-    # every segment, so each segment's variable count only depends on segment
-    # length, not on the total sequence length. This keeps every segment at
-    # the scale already validated on real sequences instead of paying the
-    # super-linear cost growth of solving the whole sequence at once.
-    #
-    # Frames that are not covered by any segment (outside the anchor span, or
-    # disconnected within their segment) are simply absent from the returned
-    # dict, matching how the caller already handles unreachable frames from
-    # the single-solve path.
-    # """
-    # [修改后]
     """Keep local solves independent, then repair cut paths on the accepted graph."""
     anchor_positions = sorted(index for index in anchor_rotations if index in component)
     if len(anchor_positions) < 2:
@@ -1259,10 +1230,6 @@ def _solve_rotations_hierarchical(
             if lo <= edge.first_index <= hi and lo <= edge.second_index <= hi]
         segment_component = _connected_component(segment_edges, lo)
         if hi not in segment_component:
-            # [原代码] 修改前：
-            # raise BundleAdjustmentError(
-            #     f"anchors {lo} and {hi} are not connected within their segment")
-            # [修改后]
             broken.append((lo, hi))
             continue
         segment_edges = [

@@ -142,18 +142,6 @@ python launcher.py jobs events JOB_ID --cursor 0 --limit 50 --allow-root /data/n
 - get_run_events 按 next_cursor 增量读取进度，最终结果用 get_run。启动 MCP 时允许用户用 --workflow-file 显式登记可信 YAML，或 --allow-setting 逐项授权非路径的持久设置。默认不注册 set_setting。持久修改先向用户说明旧值、新值及影响范围。不得接受外部程序路径。
 - 文件加载器的 loader_configs.on_read_error 可选 skip 或 error。对齐相关数组的项目顺序和有效长度见 get_workflow_schema。plan_run 的 configs 可核对本次覆盖的旧值与新值。
 
-## 可选的 WCS 辅助对齐
+## 全景流星雨
 
-WCS 只辅助认星和核对对应关系。每个候选图像对仍需用实测星点匹配和验证。最终几何、镜头模型、畸变拟合和重采样沿用原流程。缓存命中仅表示可复用单帧坐标解，不能据此认定已完成对齐。
-
-若主机已在启动前用 `HNW_WCS_CATALOG` 指向本机 FITS 星表的绝对路径，开启 WCS 的组内联合对齐可用九区控制点估计全图镜头映射。只用于认星，直接对齐和组间对齐均不使用。组内第一张通过留出验证的图像提供内参与径向畸变系数 `k1`、`k2`，后续只拟合朝向并逐帧验证。误差没有改善就弃用，映射不写入持久缓存。组内联合对齐先完成原有几何求解，再独立检查星点。若 WCS 报告包含 `lens`，请对比 `lens.attempted` 和 `lens.accepted` 了解尝试和通过验证的帧数。请勿在 CLI 或 MCP 请求中传入星表路径。[星表格式与导出示例](../../docs/norma.md#用本机星表改善画面边缘的认星)
-
-使用 aligned_stack，先用 schema --all 或 get_workflow_schema 查看当前分支。用户要求启用时，在 configs 设置 wcs_mode 为 header，读取已解算的 FITS 天球坐标或管理员配置的配套解算文件。仅在本机已有求解器和星表时选 offline，优先使用已有解算，缺失时尝试本地求解。wcs_timeout_s 默认 30 秒。默认 off，沿用原算法。
-
-每帧按 3×3 九区选星。wcs_stars_per_region 默认为 9，每帧最多 81 颗。设为 18 时最多 162 颗。空区不借用其他区的名额。检查运行结果中的 wcs 和日志，区分成功、部分使用和回退。候选不足、坐标失配或解算失败时沿用原算法。不能把正常出图当成已成功识别天球坐标。
-
-联合对齐和延时降噪在 offline 模式下，可用 wcs_solve_frames 单独控制每组盲解尝试帧数。0 自动，最多 32 帧，手动 1 到 256 帧。已有解不占用名额。长组从具备足够星点的未解帧中选取覆盖前后和参考位置的样本，优先保留相邻帧。报告的 solve_frame_limit 是本次上限，solve_frame_attempts 是进入盲解流程的帧数，可能包含鱼眼预筛后未启动程序的帧。直接对齐不使用这项限制。
-
-仅当用户希望逐帧尝试时使用 `{"wcs_mode":"offline","wcs_solve_frames":-1}`。这会尝试所有具备求解条件的缺解帧，长序列首次运行可能非常耗时，仍可能有帧无法求解。只有 offline 使用逐图缓存。主机可预先建立目录并在启动前将 `HNW_WCS_CACHE_DIR` 设为该目录的绝对路径。默认不写缓存，请求中不能指定缓存位置。已有坐标优先。预演中的 `cache_configured` 仅说明目录已配置，命中情况需看实际执行。
-
-使用鱼眼镜头做联合对齐时应选对镜头模型和焦距。离线求解用中心 120 度锥内的星点投影，至少 12 颗。还原到原相机坐标并用实测星点复核。若没有可信星点或解算不符，继续原有算法。预演不触发求解。
+用 allsky 或 render_allsky 进行全天域重投影和独立流星层微调。现有底图使用 input_space=canvas。检查 sky_mask、参考尺寸和裁切统计。 单独移位会改变观测位置，只有用户明确要求时才执行。详见[命令和参数](../../docs/allsky.md)。

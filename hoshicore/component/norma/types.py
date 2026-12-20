@@ -404,6 +404,20 @@ class BaseCameraModel(abc.ABC):
         if src_projection is None or dst_projection is None:
             return None
 
+        # The fused kernel has no first-fold mask. Keep the fast path when
+        # the rotated output cone stays entirely within the physical branch.
+        from .projection import perspective_limit, radial_limit_squared
+        k = camera.remap_dist_coeffs
+        if k is not None:
+            fisheye = src_projection == "fisheye"
+            limit = radial_limit_squared(tuple(k.ravel())) if fisheye else perspective_limit(k)
+            if np.isfinite(limit):
+                angle = np.sqrt(limit) if fisheye else np.arctan(np.sqrt(limit))
+                rotation = self._remap_rotation_dst_to_src(rotation_dst_to_src)
+                tilt = np.arccos(np.clip(rotation[2, 2], -1., 1.))
+                if (output_size != (self.intrinsics.image_width_px, self.intrinsics.image_height_px) or
+                        not tilt + np.deg2rad(self.fov.max_off_axis_deg) < angle):
+                    return None
         target_width, target_height = output_size
         return custom_camera_model_remap(
             image=img,

@@ -5,9 +5,6 @@ inputs:
   fnames: { type: sequence, required: true }
 
 configs:
-  wcs_mode: { type: str, default: "off" }
-  wcs_stars_per_region: { type: int, default: 9 }
-  wcs_timeout_s: { type: int, default: 30 }
   star_detection_mode: { type: str, default: "auto" }
   star_detection_recovery: { type: bool, default: true }
   mask:              { type: image, default: null }
@@ -61,14 +58,9 @@ nodes:
   star_aligner:
     op: StarAlignmentOp
     inputs:
-      fnames: inputs.fnames
       data: apply_sky_mask.result
       exifs: exif_loader.result
     configs:
-      wcs_mode: configs.wcs_mode
-      wcs_stars_per_region: configs.wcs_stars_per_region
-      wcs_timeout_s: configs.wcs_timeout_s
-      reference_path: configs.align_base
       reference: load_align_base.result
       mask: configs.mask
       reference_exif: reference_exif_loader.result

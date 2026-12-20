@@ -29,9 +29,6 @@ SAME_SUFFIX_MAPPING = {"tiff": "tif", "jpeg": "jpg"}
 SUPPORT_COLOR_SPACE = ["Adobe RGB", "ProPhoto RGB", "sRGB"]
 COMMON_SUFFIX = ["tiff", "tif", "jpg", "png", "jpeg"]
 NOT_RECOM_SUFFIX = ["bmp", "gif"]
-# [原代码] 修改前：
-# RAW_SUFFIX = ["cr2", "cr3", "arw", "nef", "dng", "rw2", "raf", "orf"]
-# [修改后]
 # Photo RAW extensions select the decoder. Camera/codec support is checked on read.
 NIKON_RAW_SUFFIXES = ('nef', 'nrw')
 SONY_RAW_SUFFIXES = ('arw', 'srf', 'sr2', 'arq')  # ARQ is an existing pixel-shift composite.
@@ -55,12 +52,6 @@ else:
     _EXE_ROOT = Path(__file__).resolve().parent.parent.parent
 
 
-# [原代码] 修改前：
-# def is_support_format(fname: str) -> bool:
-#     suffix = fname.split(".")[-1].lower()
-#     return ((suffix in COMMON_SUFFIX) or (suffix in NOT_RECOM_SUFFIX)
-#             or (suffix in RAW_SUFFIX)  or (suffix in ASTRO_SUFFIX))
-# [修改后]
 def is_support_format(fname: str | Path) -> bool:
     suffix = Path(fname).suffix[1:].lower()
     return (suffix in COMMON_SUFFIX or suffix in NOT_RECOM_SUFFIX
@@ -159,11 +150,6 @@ def _make_log_filename(task: str) -> str:
     os_name = platform.system().lower()  # windows / darwin / linux
     ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     fname = f"hnw_{VERSION}_{os_name}_{task}_{ts}.log"
-    # [原代码] 修改前：
-    # log_dir = str(_EXE_ROOT / "logs")
-    # os.makedirs(log_dir, exist_ok=True)
-    # return os.path.join(log_dir, fname)
-    # [修改后]
     return str(_writable_log_dir() / fname)
 
 
@@ -171,9 +157,6 @@ def init_logger(logger,
                 debug_mode: bool,
                 trace_mode: bool,
                 log_path: Optional[str],
-                # [原代码] 修改前：
-                # task: str = "unknown"):
-                # [修改后]
                 task: str = "unknown",
                 level: Optional[str] = None):
     """用于初始化Loguru的logger。
@@ -198,11 +181,6 @@ def init_logger(logger,
         elif debug_mode:
             logger.add(sys.stderr, level="DEBUG")
         else:
-    # [原代码] 修改前：
-    #         logger.add(sys.stderr, level="INFO")
-    # file_path = log_path if log_path else _make_log_filename(task)
-    # logger.add(file_path, level="TRACE", encoding="utf-8")
-    # [修改后]
             logger.add(sys.stderr, level=level or "INFO")
     file_path = log_path if log_path else _make_log_filename(task)
     logger.add(file_path, level=level or "TRACE", encoding="utf-8")

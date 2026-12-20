@@ -67,12 +67,28 @@ def test_stdio_pipeline(sdk, tmp_path, request_data):
     async def run():
         async with sdk.Client(server, read_timeout_seconds=60) as client:
             tools = {t.name: t for t in (await client.list_tools()).tools}
-            writable = {"start_run", "cancel_run", "create_sky_mask", "edit_sky_mask"}
+            writable = {"render_allsky", "start_run", "cancel_run", "create_sky_mask", "edit_sky_mask"}
             assert set(tools) == writable | {"list_workflows", "get_workflow_schema",
                                              "check_inputs", "plan_run", "get_run",
                                              "preview_image", "diagnose", "list_jobs", "list_settings", "review_meteor_candidates",
                                              "review_meteor_frames", "evaluate_meteors", "get_run_events"}
             assert {k for k, t in tools.items() if not t.annotations.read_only_hint} == writable
+            source = tmp_path / "sphere.png"
+            assert cv2.imwrite(str(source), np.full((64,128,3), 1234, dtype=np.uint16))
+            req = dict(source=str(source), output=str(tmp_path/"sky.png"), long_edge=128)
+            rendered = await call(client, "render_allsky", request=req)
+            assert rendered["height"] == 123 and np.all(cv2.imread(req["output"], -1) == 1234)
+            await call(client, "render_allsky", "OUTPUT_EXISTS", request=req)
+            track = np.zeros((123,128,3), np.uint16)
+            track[10,20] = 100
+            layer = tmp_path / "meteor.png"
+            assert cv2.imwrite(str(layer), track)
+            adjusted = await call(client, "render_allsky", request=dict(
+                source=req["output"], output=str(tmp_path/"adjusted.png"), input_space="canvas",
+                meteor_layers=[dict(id="M",path=str(layer))],
+                placement=dict(reference_size=[128,123],offsets={"M":[2,1]})))
+            assert adjusted["placements"][0]["bounds"] == [22,11,1,1]
+            assert cv2.imread(adjusted["output"],-1)[11,22,0] == 1334
             settings = await call(client, "list_settings")
             assert any(row["key"] == "temp_path" and row["redacted"] for row in settings["settings"])
             rows = await call(client, "review_meteor_frames", page={"revision": "r", "items": []})

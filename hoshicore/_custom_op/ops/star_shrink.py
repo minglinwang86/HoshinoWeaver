@@ -21,9 +21,6 @@ from hoshicore._custom_op.cuda_memory import cuda_memory_estimate
 from hoshicore._custom_op.cuda_memory import run_admitted_cuda as _run_admitted_cuda
 from hoshicore._custom_op.metal_memory import metal_memory_estimate
 from hoshicore._custom_op.metal_memory import run_admitted_metal as _run_admitted_metal
-# [原代码] 修改前：
-# from hoshicore.component.star_shrink import apply_mask, deringing, morph_shrink_luma
-# [修改后]
 from hoshicore.component.star_shrink import apply_mask, deringing, get_morph_kernel, morph_shrink_luma
 
 

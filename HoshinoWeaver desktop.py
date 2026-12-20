@@ -326,9 +326,6 @@ class HNW_window(QMainWindow, Ui_HNW):
             self._CONFIG['config_path'] = self._CONFIG['config_path_mac']
         else:
             self._CONFIG['OS'] = 'Others' 
-            # [原代码] 修改前：
-            # self._CONFIG['config_path'] = ''
-            # [修改后]
             self._CONFIG['config_path'] = str(user_config_dir())
         # 读取配置信息
         self.read_config()
@@ -633,9 +630,6 @@ if __name__ == '__main__':
         myappid = '.'.join(['org', ORG_NAME, SOFTWARE_NAME, VERSION.replace(".","_")])
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(myappid)
 
-    # [原代码] 修改前：
-    # _init_logger(_logger, debug_mode=False, trace_mode=False, log_path=None, task="gui")
-    # [修改后]
     _init_logger(_logger, debug_mode=False, trace_mode=False, log_path=None, task="gui",
                  level=_load_default_settings().get("log_level"))
     log_runtime_components(_logger)

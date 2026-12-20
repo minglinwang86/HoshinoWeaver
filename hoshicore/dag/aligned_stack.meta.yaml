@@ -34,9 +34,6 @@ routes:
 route_configs:
   align_mode:
     simple:
-      # [原代码] 修改前：
-      # align_base: { type: str, default: null }
-      # [修改后]
       align_base: { type: str, required: true }
       align_method: { type: str, default: "homography" }
       camera_setup_mode: { type: str, default: "auto" }
@@ -95,10 +92,6 @@ route_configs:
 configs:
   star_detection_mode: { type: str, default: "auto" }
   star_detection_recovery: { type: bool, default: true }
-  wcs_mode: { type: str, default: "off" }
-  wcs_stars_per_region: { type: int, default: 9 }
-  wcs_timeout_s: { type: int, default: 30 }
-  wcs_solve_frames: { type: int, default: 0 }
   loader_type: { type: str, default: "img_file_list" }
   loader_configs: { type: dict, default: {} }
   distortion: { type: list, default: null }
@@ -142,9 +135,6 @@ nodes:
         mask: load_mask.result
         star_detection_mode: configs.star_detection_mode
         star_detection_recovery: configs.star_detection_recovery
-        wcs_mode: configs.wcs_mode
-        wcs_stars_per_region: configs.wcs_stars_per_region
-        wcs_timeout_s: configs.wcs_timeout_s
         loader_type: configs.loader_type
         loader_configs: configs.loader_configs
         distortion: configs.distortion
@@ -152,10 +142,6 @@ nodes:
         mask: load_mask.result
         star_detection_mode: configs.star_detection_mode
         star_detection_recovery: configs.star_detection_recovery
-        wcs_mode: configs.wcs_mode
-        wcs_stars_per_region: configs.wcs_stars_per_region
-        wcs_timeout_s: configs.wcs_timeout_s
-        wcs_solve_frames: configs.wcs_solve_frames
         loader_type: configs.loader_type
         loader_configs: configs.loader_configs
         distortion: configs.distortion

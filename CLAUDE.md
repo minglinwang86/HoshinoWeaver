@@ -59,7 +59,7 @@ python make_package.py --backend nuitka --no-build --verify
 ```
 
 CLI input forms and automation flags are documented in [README.md](README.md).
-Automation uses `hoshicore/engine/service.py` for JSON commands and the optional
+Automation uses `hoshicore/agent/service.py` for JSON commands and the optional
 stdio MCP adapter. Keep request validation and job rules in the shared service.
 See [automation usage](skills/hoshinoweaver/SKILL.md).
 Native build options, benchmark commands and packaging policies are in the topic
@@ -118,3 +118,7 @@ native kernel additions follow the checklist in `csrc/README.md`.
 
 Algorithm documents are indexed in `docs/README.md`; native build design and
 alignment acceleration details are linked from `csrc/README.md`.
+
+## Agent 接口维护
+
+新增调用适配放在 `hoshicore/agent/`。桌面程序和 Agent 共用的算法保留在核心模块，避免在界面初始化时加载 MCP。合并边界、兼容入口及测试见 [集成说明](docs/agent_integration.md)。

@@ -1,6 +1,3 @@
-# [原代码] 修改前：
-# YAML 参数内省层：从 DAG/Meta YAML 中提取参数 schema 供 CLI --inspect 使用。
-# [修改后]
 """
 YAML 参数内省层：从 DAG/Meta YAML 中提取参数 schema 供 CLI --inspect 使用；
 describe_workflow 再合并 ui.yaml 的说明和全局设置，供命令行子命令与 MCP 使用。
@@ -17,10 +14,6 @@ from pathlib import Path
 from typing import Any
 
 from .build import _load_yaml, _flatten_configs_for_validation
-# [原代码] 修改前：
-# from .meta import meta_resolve
-# from .wiring import _spec_needs_meta_resolve
-# [修改后]
 from .meta import MetaResolveError, meta_resolve
 from .wiring import (_BUILTIN_DAG_DIR, _load_default_settings,
                      _spec_needs_meta_resolve)

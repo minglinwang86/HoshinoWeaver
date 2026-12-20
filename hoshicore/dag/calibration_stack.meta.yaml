@@ -29,10 +29,6 @@ routes:
     options:
       none: NoneOutputOp
       master: LoadSingleImageOp
-      # [原代码] 修改前：
-      # mean: MeanStackerOp
-      # median: median_stack_core.yaml
-      # [修改后]
       mean: calibration_master.meta.yaml
       median: calibration_master.meta.yaml
     default: none
@@ -41,10 +37,6 @@ routes:
     options:
       none: NoneOutputOp
       master: LoadSingleImageOp
-      # [原代码] 修改前：
-      # mean: MeanStackerOp
-      # median: median_stack_core.yaml
-      # [修改后]
       mean: calibration_master.meta.yaml
       median: calibration_master.meta.yaml
     default: none
@@ -53,10 +45,6 @@ routes:
     options:
       none: NoneOutputOp
       master: LoadSingleImageOp
-      # [原代码] 修改前：
-      # mean: MeanStackerOp
-      # median: median_stack_core.yaml
-      # [修改后]
       mean: calibration_master.meta.yaml
       median: calibration_master.meta.yaml
     default: none
@@ -125,9 +113,6 @@ nodes:
       median: { data: inputs.bias_fnames }
     route_configs:
       master: { path: configs.bias_master_path }
-      # [原代码] 修改前：
-      # mean:   { int_weight: configs.int_weight }
-      # [修改后]
       mean:   { loader_type: configs.loader_type, loader_configs: configs.loader_configs, int_weight: configs.int_weight }
       median: { loader_type: configs.loader_type, loader_configs: configs.loader_configs }
     outputs:
@@ -153,9 +138,6 @@ nodes:
       median: { data: inputs.dark_fnames }
     route_configs:
       master: { path: configs.dark_master_path }
-      # [原代码] 修改前：
-      # mean:   { int_weight: configs.int_weight }
-      # [修改后]
       mean:   { loader_type: configs.loader_type, loader_configs: configs.loader_configs, int_weight: configs.int_weight }
       median: { loader_type: configs.loader_type, loader_configs: configs.loader_configs }
     outputs:
@@ -181,9 +163,6 @@ nodes:
       median: { data: inputs.flat_fnames }
     route_configs:
       master: { path: configs.flat_master_path }
-      # [原代码] 修改前：
-      # mean:   { int_weight: configs.int_weight }
-      # [修改后]
       mean:   { loader_type: configs.loader_type, loader_configs: configs.loader_configs, int_weight: configs.int_weight }
       median: { loader_type: configs.loader_type, loader_configs: configs.loader_configs }
     outputs:

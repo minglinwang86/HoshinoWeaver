@@ -5,9 +5,6 @@
 import numpy as np
 import PIL.Image
 import rawpy
-# [原代码] 修改前：
-# from hoshicore.component.image_io import load_tiff_preview
-# [修改后]
 from hoshicore.component.image_io import load_fits_preview, load_tiff_preview, open_raw
 from hoshicore.component.utils import RAW_SUFFIX
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, Signal
@@ -61,12 +58,6 @@ class imgDisplayQFrame(QFrame):
         if path is not None:
             suffix = path.rsplit(".", 1)[-1].lower()
 
-            # [原代码] 修改前：
-            # if suffix in ('cr2', 'cr3', 'arw', 'nef', 'dng', 'rw2', 'orf', 'raf'):
-            #     with rawpy.imread(path) as raw:
-            #         rgb = raw.postprocess(output_color=rawpy.ColorSpace(4),
-            #         output_bps=8, use_camera_wb=True, no_auto_bright=True)
-            # [修改后]
             if suffix in RAW_SUFFIX:
                 with open_raw(path) as raw:
                     rgb = raw.postprocess(output_color=rawpy.ColorSpace(4),
@@ -139,23 +130,6 @@ class imgDisplayQFrame(QFrame):
 
     def paintEvent(self, event):
         if self.pixmap:
-            # [原代码] 修改前：
-            # if self._cached_scale != self.scale_factor:
-            #     self._scaled_pixmap = self.pixmap.scaled(
-            #         self.pixmap.size() * self.scale_factor,
-            #         Qt.KeepAspectRatio,
-            #         Qt.SmoothTransformation)
-            #     self._cached_scale = self.scale_factor
-            #
-            # painter = QPainter(self)
-            # x = (self.width() - self._scaled_pixmap.width()) / 2 + self.offset.x()
-            # y = (self.height() - self._scaled_pixmap.height()) / 2 + self.offset.y()
-            # painter.drawPixmap(x, y, self._scaled_pixmap)
-            # if self.mask_preview_visible and self.mask_preview_matches:
-            #     painter.setOpacity(.45)
-            #     painter.drawImage(QRectF(x, y, self._scaled_pixmap.width(), self._scaled_pixmap.height()),
-            #                       self._mask_image)
-            # [修改后]
             painter = QPainter(self)
             if self.scale_factor <= 1:
                 # 缩小显示：缓存高质量缩略图，其大小不超过原图
@@ -195,9 +169,6 @@ class imgDisplayQFrame(QFrame):
         if self.pixmap:
             # 触控板会连续发送很小的增量，按滚动量换算；横向滚动不缩放
             angle = event.angleDelta().y()
-            # [原代码] 修改前：
-            # factor = 1.15 if angle > 0 else 0.85
-            # [修改后]
             if angle == 0:
                 return
             factor = 1.15 ** (angle / 120)
@@ -324,13 +295,6 @@ class ImgTreeWidget(QTreeWidget):
         # 鼠标左键点击事件
         elif event.button() == Qt.LeftButton:
             if item:
-                # [原代码] 修改前：
-                # # 折叠或展开
-                # if item.isExpanded():
-                #     item.setExpanded(False)
-                # else:
-                #     item.setExpanded(True)
-                # [修改后]
                 was_expanded = item.isExpanded()
                 # 切换单选多选模式
                 self.switch_selection_mode(item)

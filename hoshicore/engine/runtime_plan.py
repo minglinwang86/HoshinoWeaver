@@ -13,12 +13,6 @@ from .._custom_op._dispatch import fallback_preference
 from .._custom_op.backend_registry import BackendDecision, resolve_backend
 from .._custom_op.cuda_memory import cuda_chunk_memory_model
 from .._custom_op.cuda_memory import cuda_usable_memory_bytes
-# [原代码] 修改前：
-# from ..component.image_io import peek_shape
-# from ..ops.base import BaseOp
-# from .build import ValidatedDag
-# from .preflight import PreflightReport, host_memory_budget_bytes
-# [修改后]
 from ..ops.base import BaseOp
 from .build import ValidatedDag
 from .preflight import (PreflightReport, host_memory_budget_bytes,
@@ -172,23 +166,11 @@ def _cached_cuda_probe() -> CudaProbe:
 
 
 def _peek_input_shape(global_inputs: dict[str, Any]) -> tuple[tuple[int, ...], int, int] | None:
-    # [原代码] 修改前：
-    # fnames = global_inputs.get("fnames")
-    # if not fnames or not isinstance(fnames, (list, tuple)):
-    #     return None
-    # if len(fnames) == 0:
-    #     return None
-    # try:
-    #     shape, dtype_bytes = peek_shape(fnames[0])
-    # [修改后]
     try:
         return peek_input_frames(global_inputs)
     except (FileNotFoundError, ValueError, OSError) as exc:
         logger.warning(f"[RuntimePlan] cannot peek first frame: {exc}")
         return None
-    # [原代码] 修改前：
-    # return tuple(shape), int(dtype_bytes), len(fnames)
-    # [修改后] 已移除
 
 
 def _plan_chunk_rows(

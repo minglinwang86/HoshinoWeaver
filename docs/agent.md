@@ -1,5 +1,7 @@
 # HoshinoWeaver | AI 助手与 MCP
 
+[全景流星雨与位置微调命令](allsky.md)
+
 > 检查昨晚的星空连拍，先告诉我有没有坏片和输出冲突。以第一张为参考，对齐后做均值叠加，保留原片。
 
 ## 第一次使用
@@ -49,11 +51,11 @@ python -m pip install "mcp>=2.4,<3"
 
 保存并重新连接后，先让助手执行 `list_workflows → get_workflow_schema → check_inputs → plan_run`。这一步检查读取和预演，暂不提交任务。
 
-先查 `list_workflows`，再向 `get_workflow_schema` 传入 `{"workflow":"aligned_stack","routes":{"align_mode":"bundle"},"include_advanced":true}`。检查文件列表与实际镜头参数后预演。长序列分段修复自动生效，既不需要开启 WCS，也不需要指定锚帧编号。下面的 FITS 示例演示另一条直接对齐路线。
+先查 `list_workflows`，再向 `get_workflow_schema` 传入 `{"workflow":"aligned_stack","routes":{"align_mode":"bundle"},"include_advanced":true}`。检查文件列表与实际镜头参数后预演。长序列分段修复自动生效，不需要指定锚帧编号。下面的 FITS 示例演示另一条直接对齐路线。
 
 ## 工具与实际请求
 
-默认提供 **17 个工具**。启动端逐项允许更改设置后，最多 **18 个**。可执行堆栈降噪、校准叠加、对齐叠加、延时降噪、星轨叠加和星轨延时这 6 个内置工作流。下面的例子允许读写两个目录，默认不开放全局设置写入。
+默认提供 **18 个工具**。启动端逐项允许更改设置后，最多 **19 个**。可执行堆栈降噪、校准叠加、对齐叠加、延时降噪、星轨叠加和星轨延时这 6 个内置工作流。下面的例子允许读写两个目录，默认不开放全局设置写入。
 
 ~~~sh
 python /opt/HoshinoWeaver/launcher.py mcp --allow-root /data/night --allow-root /data/results
@@ -61,16 +63,17 @@ python /opt/HoshinoWeaver/launcher.py mcp --allow-root /data/night --allow-root 
 
 | 对 Agent 说 | 调用工具 | 能得到什么 |
 | --- | --- | --- |
+| 用天空蒙版遮挡地景，单独移动一条流星 | render_allsky | 可从球图重投影，或在原画布上按编号移动独立图层。 |
 | 先看这台机器能跑哪些流程 | diagnose、list_workflows、get_workflow_schema | 核对运行环境、模型和依赖。选定工作流及路线后查询默认值、范围和启用条件，include_advanced 可展开高级参数。 |
 | 检查这批素材，先不要出图 | check_inputs、plan_run | 可用 deep 深查输入。预演会列出不可读文件、活动参数、资源和输出冲突。先检查 runnable 和 problems。 |
 | 生成天空蒙版，把山脊漏掉的地方修一下 | create_sky_mask、edit_sky_mask | 可设阈值、反相、查看天空占比与叠色预览，按画笔动作修正遮罩。 |
-| 按刚才的方案叠加，告诉我进度 | start_run、get_run_events、get_run | 用同一请求启动，获取 job_id。按 next_cursor 续读进度，查询终态、警告、成品路径及启用后的 WCS 报告。 |
+| 按刚才的方案叠加，告诉我进度 | start_run、get_run_events、get_run | 用同一请求启动，获取 job_id。按 next_cursor 续读进度，查询终态、警告、成品路径。 |
 | 找回上次任务，或停止仍在执行的任务 | list_jobs、cancel_run | 在相同授权目录下找回任务编号，发出取消请求后再查询最终状态。找回记录不会恢复已中断的计算。 |
 | 放大右上角，看看星点有没有重影 | preview_image | 可选局部裁片、拉伸和最长边，返回 JPEG 预览及图像统计。 |
 | 帮我复查 Argo 的漏检和疑似眩光 | review_meteor_frames、review_meteor_candidates、evaluate_meteors | 接收 Argo 的逐帧页、候选页或评估批次，按理由排序并复算评估。正式决定仍在 Argo 提交。 |
 | 查询默认设置，批准后只改指定项 | list_settings、set_setting | 通过 --allow-setting 逐键授权可写设置。工具不开放任意外部程序路径。 |
 
-**从 FITS 到成品的例子**　可以说“用第一张当参考，每区最多取 9 颗星，先看预演，确认没有输出冲突后再叠加”。Agent 查询 aligned_stack 的 simple 路线，检查素材，然后把下面的对象作为 plan_run 和 start_run 的 request 参数。这里使用已有坐标，不会启动盲解。
+**从 FITS 到成品的例子**　可以说“用第一张当参考，先看预演，确认没有输出冲突后再叠加”。Agent 查询 aligned_stack 的 simple 路线，检查素材，然后把下面的对象作为 plan_run 和 start_run 的 request 参数。
 
 ~~~json
 {
@@ -79,14 +82,12 @@ python /opt/HoshinoWeaver/launcher.py mcp --allow-root /data/night --allow-root 
   "inputs": {"fnames": ["/data/night/a.fits", "/data/night/b.fits"]},
   "configs": {
     "align_mode.simple.align_base": "/data/night/a.fits",
-    "wcs_mode": "header",
-    "wcs_stars_per_region": 9,
     "output_filename": "/data/results/stack.png"
   }
 }
 ~~~
 
-启动前还可选择是否跳过不可读文件、创建目录或覆盖现有输出。预演和正式执行应使用相同选项。预演不求解坐标，完成后通过 get_run 查看 data.result.data.wcs 的 native_aligned（原算法成功帧数）、verified_frames（坐标核对通过数）、fallback 和 reasons（未通过核对的数量及原因），再用 preview_image 检查输出。联合对齐看 matched_edges、pairs 与几何核对结果，geometry_source 为 native。
+启动前还可选择是否跳过不可读文件、创建目录或覆盖现有输出。预演和正式执行应使用相同选项。完成后通过 get_run 查看输出路径和警告，再用 preview_image 检查成片。
 
 ## 写入范围与任务恢复
 
@@ -108,3 +109,5 @@ python launcher.py schema aligned_stack --all
 ~~~
 
 [返回首页](../README.md) · [本分支发行说明](agent_release.md)
+
+[开发者集成与兼容入口](agent_integration.md)

@@ -498,29 +498,6 @@ def test_explicit_workflow_registration(workspace, tmp_path):
         api.registered_path(registered, 'approved')
 
 
-@pytest.mark.parametrize("workflow", ["aligned_stack", "norma_bundle_window"])
-def test_wcs_all_frames_dry_run(workspace, workflow, monkeypatch, tmp_path):
-    cache = tmp_path / "cache"
-    cache.mkdir()
-    monkeypatch.setenv("HNW_WCS_CACHE_DIR", str(cache))
-    props = api.workflow_schema(workflow, include_advanced=True)["properties"]["configs"]["properties"]
-    bounds = props["wcs_solve_frames"]
-    assert (bounds["minimum"], bounds["default"], bounds["maximum"]) == (-1, 0, 256)
-    routes = {"align_mode": "bundle"} if workflow == "aligned_stack" else {}
-    configs = dict(wcs_mode="offline", wcs_solve_frames=-1)
-    configs.update(workspace["configs"] if routes else {"output_dir": str(tmp_path / "out")})
-    data = dict(workflow=workflow, inputs=workspace["inputs"], configs=configs, routes=routes)
-    request = api.build_request(data, allow_programs=False)
-    plan, _ = api.plan_run(request)
-    assert plan["wcs"]["solve_frame_limit"] == 3
-    assert plan["wcs"]["cache_configured"] and not list(cache.iterdir())
-    assert any(item["code"] == "WCS_ALL_FRAMES" for item in plan["warnings"])
-    for value in (-2, 257, False, 1.5):
-        configs["wcs_solve_frames"] = value
-        with pytest.raises(api.ServiceError, match="wcs_solve_frames"):
-            api.build_request(data, allow_programs=False)
-
-
 def test_collection_config_schema_and_validation(workspace, tmp_path):
     schema = api.workflow_schema('norma_bundle_window', include_advanced=True)
     props = schema["properties"]["configs"]["properties"]

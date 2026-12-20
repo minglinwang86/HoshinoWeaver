@@ -9,9 +9,6 @@ Op 内部无需任何 if 守卫，直接调用 self.tracker.update() 即可。
 """
 from __future__ import annotations
 
-# [原代码] 修改前：
-# from typing import Optional
-# [修改后]
 import time
 from typing import Any, Callable, Optional
 

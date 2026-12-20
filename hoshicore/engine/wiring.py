@@ -30,9 +30,6 @@ from loguru import logger
 from ..component.progress import DummyTracker, ProgressTracker
 from ..component.queue import (BaseQueue, CancellationError, RichContextQueue,
                                StreamExhausted)
-# [原代码] 修改前：
-# from ..component.utils import time_cost_warpper
-# [修改后]
 from ..component.utils import time_cost_warpper, user_config_dir
 from ..ops.base import BaseOp
 from ..services import DEFAULT_SERVICES, ServiceRegistry, ServiceScope
@@ -77,10 +74,6 @@ def set_dag_search_paths(paths: list[Path]) -> None:
 
 
 def _read_raw_settings(path: Optional[Path] = None) -> dict[str, Any]:
-    # [原代码] 修改前：
-    # """读取 default_settings.yaml，返回原始 dict（未过滤）。"""
-    # p = path or _DEFAULT_SETTINGS_PATH
-    # [修改后]
     """读取全局设置，返回原始 dict（未过滤）。
 
     不传 path 时读取内置 default_settings.yaml，并叠加用户目录中的同名文件。
@@ -709,27 +702,6 @@ async def run_from_yaml(
                           或节点级 ``route`` 字段，传入路由选择进行编译期
                           拓扑决策。None 或 {} 表示使用各路由的默认值。
     """
-    # [原代码] 修改前：
-    # from .build import _load_yaml, validate_and_build_order
-    # from .flatten import flatten_sub_dags
-    # explicit_config_keys = set(global_configs)
-    # spec = _load_yaml(yaml_path)
-    #
-    # # 合并全局默认设置（优先级：用户显式 > 全局默认 > YAML default > Op default）
-    # defaults = _load_default_settings()
-    # if defaults:
-    #     global_configs = {**defaults, **global_configs}
-    #
-    # # Meta YAML 预处理：编译路由选择 + 节点开关
-    # if route_choices is not None or _spec_needs_meta_resolve(spec):
-    #     from .meta import meta_resolve
-    #     spec = meta_resolve(spec, route_choices or {}, global_configs)
-    #
-    # spec = flatten_sub_dags(spec, dag_search_paths=dag_search_paths)
-    # dag = validate_and_build_order(spec)
-    # # Preflight and runtime planning need the same YAML defaults as wiring.
-    # global_configs = _resolve_configs(dag.global_configs, global_configs)
-    # [修改后]
     explicit_config_keys = set(global_configs)
     dag, global_configs = compile_pipeline(
         yaml_path, global_configs, route_choices, dag_search_paths)
@@ -829,9 +801,6 @@ def _validate_export_setup(
     for name in dag.exec_order:
         node = dag.nodes[name]
         cls = registry.get(node["op"])
-        # [原代码] 修改前：
-        # if cls is None or not issubclass(cls, VideoSaveOp):
-        # [修改后]
         if cls is None:
             continue
         if issubclass(cls, ImageSaveOp):

@@ -7,12 +7,6 @@ import os
 import struct
 from typing import Optional
 
-# [原代码] 修改前：
-# import pyexiv2
-# from loguru import logger
-# from numpy.typing import NDArray
-# from .utils import SUPPORT_COLOR_SPACE, SOFTWARE_NAME, VERSION
-# [修改后]
 import tifffile
 
 from loguru import logger
@@ -142,28 +136,6 @@ class ExifData:
         return self.exif.get(key, None)
 
 
-# [原代码] 修改前：
-# def read_exif_data(fname: str):
-#     """Load EXIF and icc_profile information of the given image file.
-#
-#     Args:
-#         fname (str): /path/to/the/image.file
-#
-#     Returns:
-#         Optional[ExifData]: ExifData that stores EXIF information.
-#         When exception occurs, None will be returned instead.
-#     """
-#     try:
-#         with open(fname, mode='rb') as f:
-#             with pyexiv2.ImageData(f.read()) as image_data:
-#                 # 基础信息
-#                 exifdata = image_data.read_exif()
-#                 colorprofile = image_data.read_icc()
-#                 return ExifData(exif=exifdata, colorprofile=colorprofile)
-#     except (ImportError, OSError) as e:
-#         logger.error(
-#             f"Failed to load EXIF data and colorprofile because: {e}.")
-# [修改后]
 @contextmanager
 def _open_metadata(path):
     """Prefer native path I/O, with a Python file read if native open fails."""

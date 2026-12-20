@@ -29,9 +29,6 @@ huber_mean:
     widget: slider
     min: 0.1
     max: 5.0
-    # [原代码] 修改前：
-    # step: 0.05
-    # [修改后]
     step: 0.005  # 必须能表示默认值 1.345
 max_mix:
   rej_low:

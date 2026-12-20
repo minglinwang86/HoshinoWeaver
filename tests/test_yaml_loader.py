@@ -1,15 +1,9 @@
-# [原代码] 修改前：
-# """Tests for ui.yaml_loader: !include + deep-merge override."""
-# [修改后]
 """Tests for hoshicore.engine.yaml_loader: !include + deep-merge override."""
 import textwrap
 from pathlib import Path
 
 import pytest
 
-# [原代码] 修改前：
-# from ui.yaml_loader import load_ui_yaml, _deep_merge
-# [修改后]
 from hoshicore.engine.yaml_loader import load_ui_yaml, _deep_merge
 
 

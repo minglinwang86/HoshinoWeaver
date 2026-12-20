@@ -34,11 +34,6 @@ class LoadSingleImageOp(BaseOp):
 
     async def _async_execute(self, configs: dict[str, Any]) -> None:
         path = configs['path']
-        # [原代码] 修改前：
-        # result = None
-        # if path is not None:
-        #     result = load_img(path)
-        # [修改后]
         if not path:
             raise ValueError(f"{self.name}: 未指定图像路径")
         result = load_img(path)
@@ -67,10 +62,6 @@ class LoadMaskImageOp(BaseOp):
 
     async def _async_execute(self, configs: dict[str, Any]) -> None:
         mask_name: Optional[str] = configs['path']
-        # [原代码] 修改前：
-        # mask = load_img(mask_name) if mask_name is not None else None
-        # if mask is None:
-        # [修改后]
         if not mask_name:
             await self._broadcast_outputs({"result": None})
             return
@@ -481,9 +472,6 @@ _EMPTY_MASK.flags.writeable = False
 
 @register_op()
 class MaskInvertOp(BaseOp):
-    # [原代码] 修改前：
-    # """反转 mask：output = 1 - input。input 为 None 时输出 np.zeros((1,1))（全0哨兵，下游负责 resize）。"""
-    # [修改后]
     """反转 mask：output = 1 - input。input 为 None 时输出全零占位遮罩。"""
 
     CONFIGS: dict[str, Any] = {
@@ -502,9 +490,6 @@ class MaskInvertOp(BaseOp):
     async def _async_execute(self, configs: dict[str, Any]) -> None:
         mask = configs['mask']
         if mask is None:
-            # [原代码] 修改前：
-            # result = np.zeros((1, 1), dtype=np.float32)
-            # [修改后]
             result = _EMPTY_MASK
         else:
             result = 1.0 - mask
@@ -595,9 +580,6 @@ class ApplyMaskOp(BaseOp):
                     # Always resize the original mask, avoiding cumulative loss
                     # if the input sequence changes resolution.
                     resized_mask = mask
-                    # [原代码] 修改前：
-                    # if mask.shape[:2] != img_arr.shape[:2]:
-                    # [修改后]
                     if mask is not _EMPTY_MASK and mask.shape[:2] != img_arr.shape[:2]:
                         h, w = img_arr.shape[:2]
                         logger.warning(

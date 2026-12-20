@@ -8,9 +8,6 @@ import yaml
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialogButtonBox, QFileDialog,
-    # [原代码] 修改前：
-    # QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-    # [修改后]
     QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
     QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
 )
@@ -20,16 +17,10 @@ from ui.UILibs import uQDialog
 from ui.styles import COMBOBOX_STYLE, LABEL_STYLE, LINEEDIT_STYLE
 
 _HOSHICORE_ROOT = Path(__file__).parent.parent / "hoshicore"
-# [原代码] 修改前：
-# _SETTINGS_PATH = _HOSHICORE_ROOT / "default_settings.yaml"
-# [修改后] 已移除
 _SETTINGS_UI_PATH = _HOSHICORE_ROOT / "dag" / "global_settings.ui.yaml"
 
 
 class GlobalSettingsDialog(uQDialog):
-    # [原代码] 修改前：
-    # 确定时将当前状态写回 default_settings.yaml。
-    # [修改后]
     """对话框：逐条管理 default_settings.yaml 中的全局设置。
 
     每行布局：[☑ 启用] [label] [value_widget]
@@ -41,9 +32,6 @@ class GlobalSettingsDialog(uQDialog):
                  settings_path: Path | None = None,
                  ui_yaml_path: Path | None = None):
         super().__init__(parent)
-        # [原代码] 修改前：
-        # self._settings_path = settings_path or _SETTINGS_PATH
-        # [修改后]
         self._settings_path = settings_path
         self._ui_yaml_path = ui_yaml_path or _SETTINGS_UI_PATH
         # (key, enabled_checkbox, value_getter, value_setter)
@@ -99,13 +87,6 @@ class GlobalSettingsDialog(uQDialog):
 
     def _load_and_render(self):
         # Load settings values
-        # [原代码] 修改前：
-        # if self._settings_path.exists():
-        #     with open(self._settings_path, "r", encoding="utf-8") as f:
-        #         raw_settings: dict[str, Any] = yaml.safe_load(f) or {}
-        # else:
-        #     raw_settings = {}
-        # [修改后]
         raw_settings: dict[str, Any] = wiring._read_raw_settings(self._settings_path)
 
         # Load UI hints
@@ -314,30 +295,6 @@ class GlobalSettingsDialog(uQDialog):
         return result
 
     def save(self):
-    # [原代码] 修改前：
-    #     """Write current state back to default_settings.yaml."""
-    #     header_lines: list[str] = []
-    #     existing: dict[str, Any] = {}
-    #     if self._settings_path.exists():
-    #         with open(self._settings_path, "r", encoding="utf-8") as f:
-    #             raw = f.read()
-    #         for line in raw.splitlines(keepends=True):
-    #             if line.startswith("#") or line.strip() == "":
-    #                 header_lines.append(line)
-    #             else:
-    #                 break
-    #         existing = yaml.safe_load(raw) or {}
-    #     header = "".join(header_lines)
-    #
-    #     existing.update(self.collect())
-    #     body = yaml.dump(existing, allow_unicode=True, default_flow_style=False, sort_keys=False)
-    #     with open(self._settings_path, "w", encoding="utf-8") as f:
-    #         f.write(header)
-    #         f.write(body)
-    #
-    # def _on_accept(self):
-    #     self.save()
-    # [修改后]
         """Write current state back to the settings file the engine reads."""
         wiring.save_settings(self.collect(), self._settings_path)
 

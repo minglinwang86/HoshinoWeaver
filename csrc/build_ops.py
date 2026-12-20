@@ -402,11 +402,6 @@ def _cmake_build_commands(
         "HNW_ENABLE_MARCH_NATIVE": "ON" if env.get("HNW_CSRC_ARCH", "0") == "1" else "OFF",
         "HNW_ENABLE_LTO": "ON" if args.lto else "OFF",
         "HNW_ENABLE_CUDA": "ON" if args.cuda else "OFF",
-        # [原代码] 修改前：
-        # "HNW_ENABLE_METAL": (
-        #     "ON" if SYSTEM == "Darwin" and not args.no_metal else "OFF"
-        # ),
-        # [修改后]
         "HNW_ENABLE_METAL": "ON" if _metal_enabled(args) else "OFF",
     }
     if env.get("HNW_CSRC_EXTRA_CFLAGS"):
@@ -514,9 +509,6 @@ def main() -> int:
         action="store_true",
         help="Disable OpenMP for this build.",
     )
-    # [原代码] 修改前：
-    # parser.add_argument(
-    # [修改后]
     metal_group = parser.add_mutually_exclusive_group()
     metal_group.add_argument(
         "--metal",
@@ -593,9 +585,6 @@ def main() -> int:
     print(f"lto={args.lto}")
     print(f"omp_simd={env.get('HNW_CSRC_OMP_SIMD', '0')}")
     print(f"cuda={int(args.cuda)}")
-    # [原代码] 修改前：
-    # print(f"metal={int(SYSTEM == 'Darwin' and not args.no_metal)}")
-    # [修改后]
     print(f"metal={int(_metal_enabled(args))}")
     if "HNW_LIBOMP_PREFIX" in env:
         print(f"libomp_prefix={env['HNW_LIBOMP_PREFIX']}")
@@ -616,9 +605,6 @@ def main() -> int:
     try:
         if args.clean:
             _clean_cmake_outputs(resolved_preset)
-        # [原代码] 修改前：
-        # elif SYSTEM == "Darwin" and args.no_metal:
-        # [修改后]
         elif SYSTEM == "Darwin" and not _metal_enabled(args):
             # CMake stops producing the target, but it does not remove a
             # previously built extension or shader sidecar from the package.

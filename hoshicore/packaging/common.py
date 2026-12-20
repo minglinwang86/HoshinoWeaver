@@ -80,10 +80,6 @@ class BuildResult:
 
 def platform_name() -> str:
     name = {"win32": "win", "cygwin": "win", "linux": "linux", "darwin": "macos"}[sys.platform]
-    # [原代码] 修改前：
-    # if name == "macos" and int(platform.mac_ver()[0].split(".")[0]) >= 13:
-    #     name += "13+"
-    # [修改后]
     if name == "macos":
         if int(platform.mac_ver()[0].split(".")[0]) >= 13:
             name += "13+"
@@ -161,9 +157,6 @@ def discover_manifest(root: Path, *, native: bool) -> PackageManifest:
             else:
                 print(f"WARNING: Cannot resolve libturbojpeg source path: {library}")
     files = [(root / "hoshicore/default_settings.yaml", "hoshicore/default_settings.yaml"),
-             # [原代码] 修改前：
-             # (root / "LICENSE", "LICENSE")]
-             # [修改后]
              (root / "LICENSE", "LICENSE"), (root / SKILL_PATH, SKILL_PATH)]
     for name in ('mask_editor.svg', 'mask_visible.svg', 'mask_hidden.svg'):
         destination = f'ui/icons/{name}'
@@ -374,13 +367,6 @@ def verify_distribution(result: BuildResult, *, native: bool) -> None:
     cli, gui = result.cli, result.gui
     with tempfile.TemporaryDirectory(prefix="hnw-release-check-") as temporary:
         work = Path(temporary)
-        # [原代码] 修改前：
-        # # The Windows GUI writes preferences under expanduser("~")/AppData.
-        # if os.name == "nt":
-        #     env["USERPROFILE"] = str(work)
-        #
-        # def run_cli(arguments: list[str], label: str) -> str:
-        # [修改后]
         # Isolate preferences, job history and allowed roots from the developer.
         env.update(HOME=str(work), USERPROFILE=str(work), XDG_CONFIG_HOME=str(work),
                    HNW_ALLOWED_ROOTS=str(work))
@@ -392,9 +378,6 @@ def verify_distribution(result: BuildResult, *, native: bool) -> None:
             (work / f"{label}.txt").write_text(result.stdout + result.stderr, encoding="utf-8")
             if result.returncode:
                 raise RuntimeError(f"Packaged CLI {label} failed:\n{result.stdout}\n{result.stderr}")
-            # [原代码] 修改前：
-            # return result.stdout + result.stderr
-            # [修改后]
             return result.stdout if stdout_only else result.stdout + result.stderr
 
         def service_call(arguments: list[str], label: str) -> dict:
@@ -494,8 +477,5 @@ def verify_distribution(result: BuildResult, *, native: bool) -> None:
                     path.unlink()
                 if gui_log_root.is_dir() and not any(gui_log_root.iterdir()):
                     gui_log_root.rmdir()
-    # [原代码] 修改前：
-    # print("Package verification passed: CLI args, DAG, EXIF, native backend, exact stacking, GUI startup.")
-    # [修改后]
     print("Package verification passed: CLI args, JSON jobs, DAG, EXIF, native backend, exact stacking, GUI startup.")
 

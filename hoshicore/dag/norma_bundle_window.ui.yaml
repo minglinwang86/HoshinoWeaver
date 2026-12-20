@@ -6,9 +6,6 @@ inputs:
     label: "图像文件"
     description: "同一相机拍摄的延时序列。Norma 联合求解全序列，再以各中心帧为参考执行滑窗对齐与叠加。"
     widget: file_picker
-    # [原代码] 修改前：
-    # accept: ".cr2,.cr3,.arw,.nef,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.fits"
-    # [修改后]
     accept: ".cr2,.cr3,.arw,.srf,.sr2,.arq,.nef,.nrw,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.fits"
 
 routes:
@@ -42,38 +39,6 @@ routes:
       sigma_clip: { label: "Sigma 裁剪" }
 
 configs:
-  wcs_mode:
-    label: "WCS 辅助对齐"
-    description: "WCS 只辅助识别和核对星点。每对图像仍需验证星点对应关系。几何求解、镜头模型和重采样沿用原流程。缺解或核验失败时回退常规匹配。离线求解需本机星表。"
-    widget: select
-    options:
-      - { value: "off", label: "关闭" }
-      - { value: "header", label: "已有坐标解" }
-      - { value: "offline", label: "已有坐标或离线求解" }
-  wcs_stars_per_region:
-    label: "WCS 每区星点上限"
-    description: "画面分 3×3 区，每区默认 9 颗，最多 18 颗。每帧最多 81 颗，可调至 162 颗。空缺不跨区补足。"
-    widget: slider
-    min: 2
-    max: 18
-    step: 1
-    visible_when: { key: "wcs_mode", neq: "off" }
-  wcs_timeout_s:
-    label: "单帧离线求解时限（秒）"
-    description: "达到时限时终止本地求解，退回普通星点匹配。"
-    widget: slider
-    min: 1
-    max: 300
-    step: 1
-    visible_when: { key: "wcs_mode", eq: "offline" }
-  wcs_solve_frames:
-    label: "每组离线求解帧数上限"
-    description: "0 自动选取最多 32 帧，1 至 256 指定上限，-1 尝试所有符合条件的缺解帧，可能非常耗时。已有解不占名额。"
-    widget: slider
-    min: -1
-    max: 256
-    step: 1
-    visible_when: { key: "wcs_mode", eq: "offline" }
   "!include": fragments/video_configs.ui.yaml
   camera_setup_mode:
     label: "焦距信息"
@@ -297,8 +262,6 @@ route_configs:
 
 layout:
   groups:
-    - name: "天球坐标"
-      keys: [wcs_mode, wcs_stars_per_region, wcs_timeout_s, wcs_solve_frames]
     - name: "参考与相机"
       keys:
         [
@@ -335,10 +298,6 @@ layout:
         ]
   order:
     [
-      wcs_mode,
-      wcs_stars_per_region,
-      wcs_timeout_s,
-      wcs_solve_frames,
       window_stacker,
       ground_window_stacker,
       reference_frame_index,

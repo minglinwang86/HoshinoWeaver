@@ -6,9 +6,6 @@ from loguru import logger
 
 from hoshicore.component.data_container import FloatImage
 from hoshicore.component.queue import RichContextQueue
-# [原代码] 修改前：
-# from hoshicore.ops.simple_ops import ApplyMaskOp, CalibrationSubtractImageOp
-# [修改后]
 from hoshicore.ops.simple_ops import (ApplyMaskOp, CalibrationSubtractImageOp,
                                       LoadMaskImageOp, LoadSingleImageOp)
 

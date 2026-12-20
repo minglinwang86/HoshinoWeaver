@@ -73,11 +73,6 @@ class TestStarShrinkCustomOps(CustomOpsTestCase):
 
         self.assertEqual(got.dtype, np.uint16)
         self.assertEqual(got.shape, image.shape)
-        # [原代码] 修改前：
-        # # OpenCV's float Lab conversion and the native standard-Lab implementation
-        # # are not bit-exact; keep the 16-bit tolerance below 0.2% of full scale.
-        # np.testing.assert_allclose(got, expected, rtol=0, atol=128)
-        # [修改后]
         np.testing.assert_allclose(got, expected, rtol=0, atol=1)
         np.testing.assert_array_equal(got[mask == 0], image[mask == 0])
 

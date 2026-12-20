@@ -1,6 +1,6 @@
 # hoshicore 技术文档
 
-[R18 用户更新与首次连接](../README.md#r18) · [Agent 操作手册](agent_manual.md) · [团队工程说明](engineering_r18.md)
+[R18 用户更新与首次连接](../README.md#r18) · [Agent 操作手册](agent_manual.md) · [团队工程说明](engineering_r18.md) · [公开版与最终版完整工作说明](branch_work.md)
 
 hoshicore 是 HoshinoWeaver (HNW) 的核心计算库，是星空序列图像的通用预处理框架。用户通过 **YAML 声明式 DAG** 定义处理流程，框架自动完成依赖解析、异步调度和流式执行。
 

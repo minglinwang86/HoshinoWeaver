@@ -24,7 +24,7 @@ HoshinoWeaver (织此星辰, HNW) 是一个为天文摄影设计的通用图像�
 
 **本仓库提供织此星辰主程序。** Argo 的命令需使用单独的 Argo 启动程序。
 
-[Agent 操作手册](docs/agent_manual.md) · [MCP 接入指南](docs/agent.md) · [团队工程说明](docs/engineering_r18.md)
+[Agent 操作手册](docs/agent_manual.md) · [MCP 接入指南](docs/agent.md) · [团队工程说明](docs/engineering_r18.md) · [公开版与最终版完整工作说明](docs/branch_work.md)
 
 **现在可以在对话里让 AI 助手直接操作织此星辰和 Argo。** 你说出目标，助手调用本机程序检查照片、预演参数、启动任务并取回结果。织此星辰负责对齐、叠加、星轨和延时。Argo 负责检测流星、对照邻帧、辅助审核并合成流星雨。使用图形界面时无需配置助手。
 

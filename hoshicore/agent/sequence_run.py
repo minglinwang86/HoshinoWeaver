@@ -117,6 +117,12 @@ def run(paths, request, resolve, output_path):
             continue
         delivery = name == "export-batch"
         fingerprint = (keys.get("render") or _fingerprint([source])) if delivery else inputs
+        if name == "radiant-check" and "main_image" in options:
+            extra = [options[k] for k in ("main_image", "sky_mask") if k in options]
+            if "sky_mask" not in options:
+                from .sky_region import model_path
+                extra.append(model_path())
+            fingerprint = _digest([fingerprint, _fingerprint(extra)])
         key = _digest([VERSION, name, fingerprint, options])
         keys[name] = key
         path = target / (name+"-"+key+("" if delivery else ".json"))

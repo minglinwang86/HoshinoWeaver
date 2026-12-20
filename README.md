@@ -33,6 +33,8 @@ python launcher.py sequence-check --request "D:/night/check.json" --allow-root D
 - **检查和试算**　`sequence-check` 标出未完成的下载、尺寸差异和拍摄断点。`alignment-probe` 在少量照片上比较镜头参数，完整序列仍需验证。
 - **辅助审核**　`sequence-review` 按重复位置、轨迹及其他疑点整理候选，保留人工决定。`background-rank` 列出推荐底图和评分依据。
 - **合成与导出**　`sequence-run` 支持预演和校验续算。主程序可以把已准备的全景底图、流星层和天空蒙版合成为成片，也可以直接处理已有画布。流星复核需要已有的检测记录。`export-batch` 可同时输出 JPG、PNG 和 TIFF。
+- **定位每条流星**　`radiant-check` 或 MCP `check_radiant` 对照候选编号、主图像素、轨迹角度与天空占比。提供参考相机的天球标定后，还会列出赤经、赤纬和天球位置角。疑似离群项先列给你确认。
+- **检查地景重影**　`seam-check` 或 MCP `check_seam` 测量已投影底图的重叠区错位。
 - **问题修复**　关闭焦距优化后，长序列求解回退也保持焦距锁定。后台任务可用 `jobs status 任务编号 --summary` 查询进度、计数和首条失败信息。
 
 [命令行与 MCP 完整示例](docs/sequence.md) · [Agent 操作手册](docs/agent_manual.md) · [首次连接](#r18)

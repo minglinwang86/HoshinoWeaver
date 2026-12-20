@@ -7,6 +7,8 @@ from .ai_protocol import ServiceError
 from .sequence_check import IMAGE, INCOMPLETE
 
 COMMANDS = {
+    "radiant-check": "Compare angular direction, sky overlap, main pixels and optional ICRS coordinates. Advisory only.",
+    "seam-check": "Measure residual shift between two already projected layers in a shared ground region.",
     "sequence-check": "Check image headers, download state, sizes, focal inconsistencies and time gaps.",
     "alignment-probe": "Compare bounded camera trials on sampled stars without changing a project.",
     "sequence-review": "Rank repeated and suspicious candidates from a detections document, without writing.",
@@ -16,6 +18,8 @@ COMMANDS = {
 }
 WRITE = {"sequence-run", "export-batch"}
 OPTIONS = {
+    "radiant-check": "detections geometry tracks reference_xy threshold_deg pixel_budget offset limit main_image sky_mask main_frame_id main_tracks sky_reference",
+    "seam-check": "roi_xywh threshold_px reference_index",
     "sequence-check": "deep limit max_gap_seconds focal_length_mm",
     "alignment-probe": "budget sample_size lens_type focal_length_mm crop_factor optimize_focal optimize_distortion optimize_principal_point",
     "sequence-review": "detections geometry window radius_px max_gap_seconds offset limit flagged_only pixel_budget detail",
@@ -79,7 +83,14 @@ def prepare(command, options, resolve):
     if command not in OPTIONS or not isinstance(options, dict) or set(options)-set(OPTIONS[command].split()):
         raise ValueError("Invalid command or unknown sequence option")
     data = dict(options)
-    if command == "sequence-review":
+    if command == "radiant-check":
+        for key in ("main_image", "sky_mask"):
+            if key in data:
+                path = Path(resolve(_name(data[key])))
+                if not path.is_file() or path.suffix.lower() not in IMAGE:
+                    raise ValueError("Expected authorized image file")
+                data[key] = str(path)
+    if command in ("sequence-review", "radiant-check"):
         if "detections" not in data:
             raise ValueError("Missing detections")
         for field in ("detections", "geometry"):
@@ -89,13 +100,19 @@ def prepare(command, options, resolve):
 
 
 def compute(command, paths, options):
-    if command != "sequence-review" and not paths:
+    if command not in ("sequence-review", "radiant-check") and not paths:
         raise ServiceError("INPUT_EMPTY", "No images in this sequence")
     if command == "sequence-check":
         from .sequence_check import check
         return check(paths, options)
     if any(not Path(p).is_file() or Path(p).suffix.lower() not in IMAGE for p in paths):
         raise ValueError("Check missing, unsupported or unfinished images with sequence-check")
+    if command == "radiant-check":
+        from .radiant_check import measure
+        return measure(paths, options)
+    if command == "seam-check":
+        from .seam_check import measure
+        return measure(paths, options)
     if command == "alignment-probe":
         from .alignment_probe import probe
         return probe(paths, options)
@@ -114,7 +131,7 @@ def compact(data):
         return data
     result = {k: v for k, v in data.items() if k not in {
         "items", "attempts", "placements", "examples", "images", "frames", "candidates", "artifacts",
-        "changes", "writes", "stages", "events", "errors", "failed_frames", "result", "files"}}
+        "suggested_reject", "protected_review", "changes", "writes", "stages", "events", "errors", "failed_frames", "result", "files"}}
     for key in ("attempts", "items", "examples", "placements", "errors", "files"):
         if isinstance(data.get(key), (list, dict)):
             result[key+"_count"] = len(data[key])

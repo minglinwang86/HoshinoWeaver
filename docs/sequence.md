@@ -8,6 +8,8 @@
 | `alignment-probe` | `probe_alignment` | 抽样比较镜头参数 | 无 |
 | `sequence-review` | `review_sequence` | 按可疑程度排列流星候选 | 无 |
 | `background-rank` | `rank_backgrounds` | 选出值得查看的底图 | 无 |
+| `radiant-check` | `check_radiant` | 对照天球和主图位置、轨迹与天空 | 无 |
+| `seam-check` | `check_seam` | 检查两幅投影图层的地景重叠区 | 无 |
 | `export-batch` | `export_batch` | 将一张成品转成多种格式 | 成品目录 |
 | `sequence-run` | `run_sequence` | 预演、分阶段处理、校验后续跑 | 阶段结果与成品 |
 
@@ -43,7 +45,7 @@ python launcher.py sequence-run --request "D:/night/run.json" --allow-root D:/ni
 python launcher.py mcp --allow-root D:/night
 ~~~
 
-调用 `check_sequence` 时直接提交下列工具参数。其余五项也将对应文件的内容放入 `request`，不要把请求文件名当作工具参数。
+调用 `check_sequence` 时直接提交下列工具参数。其他序列工具也将对应文件的内容放入 `request`，不要把请求文件名当作工具参数。
 
 ~~~json
 {"request":{"images":"D:/night/photos","options":{"deep":false,"limit":10,"max_gap_seconds":120},"summary":true}}
@@ -168,7 +170,7 @@ python launcher.py mcp --allow-root D:/night
 
 ### 查询已有后台任务
 
-本页六个入口同步返回。只有通过后台任务接口取得的 `job_id` 才能用于下列命令。用实际编号替换 `JOB_ID`，按需重复查询。
+本页序列入口同步返回。只有通过后台任务接口取得的 `job_id` 才能用于下列命令。用实际编号替换 `JOB_ID`，按需重复查询。
 
 ~~~powershell
 python launcher.py jobs status JOB_ID --wait 30 --summary --allow-root D:/night
@@ -179,3 +181,89 @@ MCP 调用 `get_run` 时直接传下面的参数，无需 `request` 包装。排
 ~~~json
 {"job_id":"JOB_ID","wait_s":30,"detail":"summary"}
 ~~~
+
+## 检查地景接缝
+
+两张底图都覆盖同一片地景时，即使覆盖率很高，错位的山脊、建筑或路牌仍可能在羽化后出现双边。用 `seam-check` 在拼合前测量两层中同一地物的局部偏移。它只读图层，不改像素、相机参数或工程。
+
+准备两张**已投影到同一坐标系、尺寸相同的独立图层**，可用 8 或 16 位灰度、RGB 或带透明通道的 PNG、TIFF，也可用 JPEG。仅有一张已拼合成品时无法恢复各层的位移。未投影原片、不同构图或分辨率的图片不能直接比较。
+
+将以下请求保存为 `D:/night/seam.json`。示例选取左上角为 (800, 1400)、宽 960、高 480 像素的重叠地景，请按实际画布修改。
+
+~~~json
+{
+  "images":["D:/night/left.png","D:/night/right.png"],
+  "options":{"roi_xywh":[800,1400,960,480],"threshold_px":1.0,"reference_index":0}
+}
+~~~
+
+~~~powershell
+python launcher.py seam-check --request "D:/night/seam.json" --allow-root D:/night
+~~~
+
+通过 MCP 调用 `check_seam` 时传入以下参数。
+
+~~~json
+{
+  "request":{
+    "images":["D:/night/left.png","D:/night/right.png"],
+    "options":{"roi_xywh":[800,1400,960,480],"threshold_px":1.0,"reference_index":0}
+  }
+}
+~~~
+
+也可在已验证读取权限的 Python 调用方中直接使用同一测量函数。直接调用方负责限制文件范围。
+
+~~~python
+from hoshicore.agent.seam_check import measure
+
+report = measure(["D:/night/left.png", "D:/night/right.png"],
+                 {"roi_xywh": [800, 1400, 960, 480], "threshold_px": 1.0, "reference_index": 0})
+print(report["status"], report["p90_shift_px"], report["advice"])
+~~~
+
+- `roi_xywh` 按左上角 x、y、宽、高填写整数，范围须在画布内，省略时检查全图。建议在近景、中景和远景分别选宽高至少 64 像素的区域，避开天空、移动物体、黑边和透明边缘。
+- 程序按九宫格在原始分辨率取样，每轴搜索半径为区域短边的五分之一向下取整，最多 48 像素。`counts.matched` 表示可靠匹配数量。少于 3 处、纹理不足、仅有单一方向的直边或重复图案可能得到 `unknown`。可换到含角点的地物，或先校准大幅错位再检查。
+- 查看 CLI 或 MCP 响应的 `data.status`。`median_shift_px` 为位移中位数，`p90_shift_px` 为第 90 百分位。后者超过 `threshold_px` 时为 `misaligned`，否则为 `ok`。阈值默认 1 像素，可设 0.1 至 32。单处达标不能代表整条接缝都没有重影。
+- 完整响应的 `items` 给出各采样点坐标、匹配位移及相关性，或未匹配原因。`dx_px`、`dy_px` 表示目标层相对于参考层的偏移，正值向右、向下。`--summary` 省略采样明细。
+- `reference_index` 取 0 或 1，对应 `images` 数组下标。省略时默认按第一张为参考测量。只有显式选择参考层、至少 5 处可靠匹配、位移方向和幅度一致且超过阈值时，才可能返回 `adjustment`。其中的偏移是目标层需要试移的反向量，仅供在副本的测量区域验证。如不同区域建议相互冲突，请检查近景视差、镜头参数和旋转，避免将局部平移套用到整幅星空。
+
+## 流星在主图和天球上的位置
+
+要让助手先列出可疑目标，可以说“按候选编号列主图位置、天空占比、赤经赤纬和轨迹方向，标出偏离辐射点、完全落在地景和跨地平线的目标，先别修改”。使用 `check_radiant` 时，把以下 JSON 放到工具的 `request` 中。也可在本地将它保存为 `D:/night/direction.json`。
+
+~~~json
+{
+  "images":"D:/night/photos",
+  "options":{
+    "detections":"D:/night/detections.json",
+    "geometry":"D:/night/geometry.json",
+    "main_image":"D:/night/main.png",
+    "main_frame_id":"frame-12",
+    "reference_xy":[2048,1365],
+    "threshold_deg":3,
+    "pixel_budget":16,
+    "offset":0,
+    "limit":20
+  }
+}
+~~~
+
+~~~powershell
+python launcher.py radiant-check --request "D:/night/direction.json" --allow-root D:/night
+~~~
+
+将帧号、坐标和文件换成实际输入。原片列表的顺序、文件名和计算网格应与检测文档一致。不需要读局部图时省略 `images` 并将 `pixel_budget` 设为 0。用 `next_offset` 翻页，计数和清单只针对本页。需要坐标明细时省略 `--summary`。
+
+### 输入和对照规则
+
+- `reference_xy` 是辐射点在几何解**参考帧**中的像素坐标。使用已确认的辐射点。省略后仍可查看轨迹和主图位置，辐射点偏差为未知。`threshold_deg` 默认 3°，仅供筛查。
+- `tracks` 可直接提供已测端点，例如 `{"c1":[[120,80],[201,132]]}`。端点在对应帧的计算网格和候选框内。未提供方向时，可用 `pixel_budget` 限定每页最多读取 64 处候选区域。它从局部亮线估算长轴，平行线、反光和星点都可能干扰测量。无可靠方向时只报告框中心。
+- `main_image` 是用于识别天空的底图，宜使用叠加流星之前的底图。`main_frame_id` 表示其在几何解中的帧号，省略时采用参考帧。底图必须保持同一镜头、方向、尺寸及裁切。默认运行本机 SkySeg，也可用 `sky_mask` 传同尺寸黑地白天的蒙版。灰色过渡、透明像素和黑色空洞保留为未知。
+- 拼接、重新投影或手动移动后的成片要显式传 `main_tracks`，按编号给出该画布上的两端点。使用这个映射时，未列出的候选没有主图位置。只给一对端点时按直线采样，强弯曲轨迹请人工复核。不能从已经混合的单张照片恢复逐条检测记录。
+- `sky_reference` **仅在知道标定值时填写**。示例 `{"ra_deg":120.5,"dec_deg":24.2,"up_pa_deg":15,"right":"west"}` 表示几何参考相机光轴的 ICRS 赤经、赤纬、画面向上方向从天北向东量的位置角，以及零转角时画面右侧对应的方向（`east` 或 `west`）。光轴是相机主点对应的方向。角度以度为单位，赤经不是小时。需有相机内参、畸变和逐帧旋转。该功能不自动解星图。缺少标定时 `icrs` 为空，不能用样例值代替。
+- `items` 每一行以 `candidate_id` 和 `frame_id` 关联。`main.xy` 从左上角开始，x 向右、y 向下。`normalized_xy` 分别除以宽和高。`source_axis_deg` 和 `main.axis_deg` 从画面向右顺时针量，`icrs.axis_pa_deg` 从天北向东量，均为 0 至 180° 的无向轴。`icrs.ra_deg`、`dec_deg` 和 `endpoints` 给出中心与端点的赤经赤纬。`reference_ray` 为参考相机坐标系的单位方向。单张照片不能仅靠轴线判定飞行方向。
+- `deviation_deg` 为辐射点到轨迹所在天球大圆的最短角距。`status=review` 代表超出容差，`unknown` 表示证据不足。`main.sky_fraction` 为 65 个轨迹采样点落在天空中的比例。`location` 区分 `sky`、`ground`、`crossing`、`partial_canvas`、`outside_canvas` 和 `unknown`。只有框中心时不根据中心判定整条轨迹。
+- `suggested_reject` 汇总超出辐射点容差、明确全部在地景或完全在画布同一侧外面的候选。已确认、人工新增或有显式审核决定的记录单列为 `protected_review`。所有结果仅给建议。重投影失败、方向不明、跨界及蒙版不确定都不能单独作为删除依据。
+
+用户确认后，按候选和图层的对应关系从新构图的 `meteor_layers` 列表中去掉核准排除的层，并一并清理相应的微调参数。使用新输出路径，保留原始图层。多个候选若已合并在同一图层，需要回到独立素材或审核工程处理。

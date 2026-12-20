@@ -13,7 +13,8 @@ from hoshicore.agent.mcp_server import create_server
 ROOT = Path(__file__).resolve().parents[2]
 ARGO = (ROOT / "hoshicore" / "agent" / "meteor_cli.py").exists()
 WRITE = {"sequence-run", "export-batch"}
-MAIN_TOOLS = {"sequence-check": "check_sequence", "sequence-review": "review_sequence",
+MAIN_TOOLS = {"seam-check": "check_seam", "radiant-check": "check_radiant",
+              "sequence-check": "check_sequence", "sequence-review": "review_sequence",
               "alignment-probe": "probe_alignment", "background-rank": "rank_backgrounds",
               "sequence-run": "run_sequence", "export-batch": "export_batch"}
 
@@ -37,6 +38,8 @@ def _requests(root):
     frames = [dict(id=str(i), width=192, height=128, path=image) for i, image in enumerate(images)]
     detect = dict(format="meteor.detections.v1", frames=frames, candidates=[], errors={})
     return {
+        "radiant-check": dict(options=dict(detections=detect)),
+        "seam-check": dict(images=images),
         "sequence-check": dict(images=images),
         "alignment-probe": dict(images=images),
         "sequence-review": dict(options=dict(detections=detect)),
@@ -51,6 +54,10 @@ def _assert_data(root, name, data):
         assert data["counts"]["readable"] == 2
     elif name == "alignment-probe":
         assert data["status"] == "no_solution" and data["sample_indices"] == [0, 1]
+    elif name == "radiant-check":
+        assert data["advisory_only"] and not data["items"]
+    elif name == "seam-check":
+        assert data["status"] == "unknown"
     elif name == "sequence-review":
         assert data["summary"]["frames"] == 2 and not data["items"]
     elif name == "background-rank":

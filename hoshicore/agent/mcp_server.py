@@ -187,6 +187,18 @@ def create_server(policy: service.PathPolicy, *, workflow_files=(), allowed_sett
         data, warnings = service.diagnose()
         return result("doctor", data, warnings=warnings)
 
+    @tool("seam-check")
+    def check_seam(request: dict[str, Any]) -> CallToolResult:
+        """Measure local ground shift between two co-projected layers. Supply images and options.roi_xywh."""
+        return result("seam-check", service.sequence("seam-check", request, policy))
+
+    @tool("radiant-check")
+    def check_radiant(request: dict[str, Any]) -> CallToolResult:
+        """Compare main-image positions, sky overlap and calibrated ICRS directions.
+        Use options.detections, geometry, reference_xy, main_image, sky_reference.
+        Report only. Missing evidence is unknown. Never auto-delete candidates."""
+        return result("radiant-check", service.sequence("radiant-check", request, policy))
+
     @tool("sequence-check")
     def check_sequence(request: dict[str, Any]) -> CallToolResult:
         """Check local image headers, unfinished downloads, time gaps and focal conflicts.
@@ -225,7 +237,7 @@ def create_server(policy: service.PathPolicy, *, workflow_files=(), allowed_sett
     @tool("sequence-run", writes=True)
     def run_sequence(request: dict[str, Any]) -> CallToolResult:
         """Run or resume validated sequence stages. Use stages, output and optional plan, resume and source.
-        Stage names: sequence-check, alignment-probe, sequence-review, background-rank, render, export-batch.
+        Stage names: seam-check, radiant-check, sequence-check, alignment-probe, sequence-review, background-rank, render, export-batch.
         """
         return result("sequence-run", service.sequence("sequence-run", request, policy))
 

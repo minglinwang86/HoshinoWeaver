@@ -146,6 +146,10 @@ python launcher.py jobs events JOB_ID --cursor 0 --limit 50 --allow-root /data/n
 
 用 allsky 或 render_allsky 进行全天域重投影和独立流星层微调。现有底图使用 input_space=canvas。检查 sky_mask、参考尺寸和裁切统计。 单独移位会改变观测位置，只有用户明确要求时才执行。详见[命令和参数](../../docs/allsky.md)。
 
+## 检查流星位置和地景
+
+调用 `radiant-check`（MCP `check_radiant`）读取每条候选的主图坐标和天球方向。没有明确的天球标定时报告相对方向。`suggested_reject` 仅用于提出建议，`protected_review` 保留原审核。先核对位置，再由用户决定排除哪些编号。检查接缝用 `seam-check`（MCP `check_seam`），输入同画布的两张未混合图层。
+
 ## 按序列处理与续算
 
 主程序可以把已准备的全景底图、流星层和天空蒙版合成为成片，也可以直接处理已有画布。流星复核需要已有的检测记录。关闭焦距优化后，长序列求解回退也保持焦距锁定。

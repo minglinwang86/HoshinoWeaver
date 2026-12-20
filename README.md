@@ -26,7 +26,7 @@ HoshinoWeaver (织此星辰, HNW) 是一个为天文摄影设计的通用图像�
 
 助手通过本机命令行或可选的 MCP 服务调用程序。任务由本机处理，可先预演，再查看进度和成品。使用原来的图形界面无需配置 AI 服务。
 
-[Agent 适配版发行说明](docs/agent_release.md) · [接入 AI 助手、配置 MCP 与示例](docs/agent.md)
+[安装包与版本说明](releases/README.md) · [Agent 适配版发行说明](docs/agent_release.md) · [接入 AI 助手、配置 MCP 与示例](docs/agent.md)
 
 ### 星轨叠加
 

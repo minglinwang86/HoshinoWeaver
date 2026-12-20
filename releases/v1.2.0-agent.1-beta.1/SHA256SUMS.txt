@@ -1,0 +1,4 @@
+c73a61baaa72306be83f0a24f615c5f56f83e32fed30b7b429cf790de29a0014  HNW-Argo_win_1.0.0-agent.1.zip
+34a28e9f6e45cf6791c64dbca1191ef5382e858321629f1b4a7e2e532224226f  HoshinoWeaver_win_1.2.0-agent.1-beta.1.zip
+13dfc9118a1a392d5a6626709a4009683f31c67679bee985124b5aced735a349  HNW-Argo_macos-arm64_1.0.0-agent.1.tar.gz
+1453687c3e756af6575680062be8b8c8368ad52d492d0a96391db415cf89512c  HoshinoWeaver_macos-arm64_1.2.0-agent.1-beta.1.tar.gz

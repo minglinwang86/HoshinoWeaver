@@ -3,7 +3,7 @@ inputs:
     label: "图像文件"
     description: "同一相机拍摄的延时序列。Norma 联合求解全序列，再以各中心帧为参考执行滑窗对齐与叠加。"
     widget: file_picker
-    accept: ".cr2,.cr3,.arw,.nef,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.fits"
+    accept: ".cr2,.cr3,.arw,.srf,.sr2,.arq,.nef,.nrw,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.fits"
 
 routes:
   window_stacker:

@@ -3,7 +3,7 @@ inputs:
     label: "图像文件"
     description: "同一场景拍摄的序列。直接对齐逐帧独立配准；联合对齐需整段序列由同一相机拍摄。"
     widget: file_picker
-    accept: ".cr2,.cr3,.arw,.nef,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.gif,.fits"
+    accept: ".cr2,.cr3,.arw,.srf,.sr2,.arq,.nef,.nrw,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.gif,.fits"
 
 routes:
   align_mode:
@@ -105,7 +105,7 @@ route_configs:
       label: "对齐基准帧"
       description: "对齐的参考图像，可来自序列外部。"
       widget: file_picker
-      accept: ".cr2,.cr3,.arw,.nef,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.gif,.fits"
+      accept: ".cr2,.cr3,.arw,.srf,.sr2,.arq,.nef,.nrw,.dng,.rw2,.orf,.raf,.tiff,.tif,.jpeg,.jpg,.png,.bmp,.gif,.fits"
       visible_when: { key: "align_mode", eq: "simple" }
     align_method:
       label: "对齐方式"

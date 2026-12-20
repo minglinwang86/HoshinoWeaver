@@ -170,6 +170,42 @@ jobs:
           HNW_CUSTOM_OPS_FALLBACK: numpy
         run: python -m pytest tests/ -v --tb=short
 
+  test-macos-intel:
+    runs-on: macos-15-intel
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: x64
+
+      - name: Install dependencies
+        run: |
+          # The x86_64 pyexiv2 wheel links against these Homebrew libraries.
+          brew install libomp inih brotli gettext
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Build OpenMP custom ops (Metal is off by default on Intel)
+        run: python csrc/build_ops.py --compiler clang
+
+      - name: Verify the build is OpenMP-only with no Metal artifacts
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: python csrc/tools/verify_no_metal_fallback.py
+
+      - name: Verify custom ops in clean PyInstaller package
+        run: python csrc/tools/verify_packaged_custom_ops.py
+
+      - name: Run tests (compiled backend)
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: python -m pytest tests/ -v --tb=short
+
   test-macos-metal:
     runs-on: macos-15
 

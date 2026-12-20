@@ -1,0 +1,40 @@
+diff --git a/src/metadata/misc_parsers.cpp b/src/metadata/misc_parsers.cpp
+index 76389ac..e1ad4ae 100644
+--- a/src/metadata/misc_parsers.cpp
++++ b/src/metadata/misc_parsers.cpp
+@@ -632,6 +632,7 @@ void LibRaw::parse_raspberrypi()
+ 				order = 0x4d4d;
+ 				break;
+ 			case BRCM_BAYER_RAW10:
++			{
+ 				load_raw = &LibRaw::nokia_load_raw;
+ 				//4 pixels per 5 bytes
+ 				uint32_t raw_stride32_raw10 =
+@@ -647,7 +648,9 @@ void LibRaw::parse_raspberrypi()
+ 				is_raw = 1;
+ 				order = 0x4d4d;
+ 				break;
++			}
+ 			case BRCM_BAYER_RAW12:
++			{
+ 				load_raw = &LibRaw::rpi_load_raw12;
+ 				//2 pixels per 3 bytes
+ 				uint32_t raw_stride32_raw12 =
+@@ -663,7 +666,9 @@ void LibRaw::parse_raspberrypi()
+ 				is_raw = 1;
+ 				order = 0x4d4d;
+ 				break;
++			}
+ 			case BRCM_BAYER_RAW14:
++			{
+ 				load_raw = &LibRaw::rpi_load_raw14;
+ 				//4 pixels per 7 bytes
+ 				uint32_t raw_stride32_raw14 =
+@@ -679,6 +684,7 @@ void LibRaw::parse_raspberrypi()
+ 				is_raw = 1;
+ 				order = 0x4d4d;
+ 				break;
++			}
+ 			case BRCM_BAYER_RAW16:
+ 				load_raw = &LibRaw::rpi_load_raw16;
+ 				//1 pixel per 2 bytes

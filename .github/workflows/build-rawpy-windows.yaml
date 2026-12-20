@@ -1,0 +1,28 @@
+name: Build Windows rawpy wheel
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wheel:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          architecture: x64
+      - run: python -m pip install "numpy>=2.4.0"
+      - uses: ./.github/actions/build-rawpy
+        with:
+          wheel-directory: rawpy-wheel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rawpy-win-amd64-cp313
+          path: rawpy-wheel/*.whl
+          if-no-files-found: error
+# Refresh GitHub Actions workflow registration

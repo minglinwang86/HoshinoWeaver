@@ -73,10 +73,38 @@ class TestStarShrinkCustomOps(CustomOpsTestCase):
 
         self.assertEqual(got.dtype, np.uint16)
         self.assertEqual(got.shape, image.shape)
-        # OpenCV's float Lab conversion and the native standard-Lab implementation
-        # are not bit-exact; keep the 16-bit tolerance below 0.2% of full scale.
-        np.testing.assert_allclose(got, expected, rtol=0, atol=128)
+        np.testing.assert_allclose(got, expected, rtol=0, atol=1)
         np.testing.assert_array_equal(got[mask == 0], image[mask == 0])
+
+    def test_integer_color_tiles_match_native_on_dim_stars(self) -> None:
+        rng = np.random.default_rng(20261219)
+        image = rng.integers(2000, 4000, size=(55, 81, 3), dtype=np.uint16)
+        image[::3, ::5] += rng.integers(4000, 38000, size=image[::3, ::5].shape,
+                                       dtype=np.uint16)
+        mask = np.ones(image.shape[:2], dtype=np.uint8)
+        mask[:, 2::5] = 0
+        args = (image, mask, 3, "CIRCLE", 3, 0.66, 17)
+        native = star_shrink_ops.star_shrink_process_compiled(*args)
+        single = star_shrink_ops.star_shrink_process_numpy(*args)
+        np.testing.assert_allclose(single, native, rtol=0, atol=1)
+        with mock.patch.object(star_shrink_ops, "_TILE_PIXELS", 5 * image.shape[1]):
+            tiled = star_shrink_ops.star_shrink_process_numpy(*args)
+        np.testing.assert_array_equal(single, tiled)
+        np.testing.assert_array_equal(tiled[mask == 0], image[mask == 0])
+
+    def test_integer_color_thin_images_and_empty_mask(self) -> None:
+        for dtype in (np.uint8, np.uint16):
+            for shape in [(1, 1), (1, 17), (13, 1)]:
+                image = np.full((*shape, 3), np.iinfo(dtype).max, dtype=dtype)
+                image[0, 0] = 0
+                for flag in (0, 1):
+                    mask = np.full(shape, flag, np.uint8)
+                    args = (image, mask, 5, "RECT", 2, None, 51)
+                    actual = star_shrink_ops.star_shrink_process_numpy(*args)
+                    expected = star_shrink_ops.star_shrink_process_compiled(*args)
+                    np.testing.assert_allclose(actual, expected, rtol=0, atol=1)
+                    if not flag:
+                        np.testing.assert_array_equal(actual, image)
 
     def test_star_shrink_process_compiled_matches_numpy_uint8_edges(self) -> None:
         image = np.array(

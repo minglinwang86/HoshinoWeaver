@@ -123,7 +123,8 @@ def run(paths, request, resolve, output_path):
                 from .sky_region import model_path
                 extra.append(model_path())
             fingerprint = _digest([fingerprint, _fingerprint(extra)])
-        key = _digest([VERSION, name, fingerprint, options])
+        # Refresh analysis evidence without invalidating existing export and render keys.
+        key = _digest([VERSION if delivery else "sequence-analysis-v2", name, fingerprint, options])
         keys[name] = key
         path = target / (name+"-"+key+("" if delivery else ".json"))
         if path.is_symlink():
@@ -145,6 +146,8 @@ def run(paths, request, resolve, output_path):
             data = compute(name, paths, options)
             _publish(path, key, data)
         results[name] = data
-    return dict(run_id=_digest(keys), planned=planned, reused=reused, stages=results,
-                pending=[k for k, v in results.items() if v.get("state") in ("pending", "needs_review")],
+    from .sequence_report import identify, outcome
+    return dict(source_ids=[identify(path)["source_id"] for path in paths],
+                status=outcome(results, planned), run_id=_digest(keys), planned=planned, reused=reused, stages=results,
+                pending=[k for k, v in results.items() if v.get("state") in ("pending", "needs_review", "extraction_failed")],
                 counts=dict(stages=len(results), reused=len(reused)))

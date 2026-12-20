@@ -196,8 +196,15 @@ def create_server(policy: service.PathPolicy, *, workflow_files=(), allowed_sett
     def check_radiant(request: dict[str, Any]) -> CallToolResult:
         """Compare main-image positions, sky overlap and calibrated ICRS directions.
         Use options.detections, geometry, reference_xy, main_image, sky_reference.
-        Report only. Missing evidence is unknown. Never auto-delete candidates."""
+        For display coordinates supply composition with optional display_crop_xywh and display_size.
+        Compare background_frame_ids for candidate_ids. Missing evidence is unknown. Never auto-delete candidates."""
         return result("radiant-check", service.sequence("radiant-check", request, policy))
+
+    @tool("sequence-report")
+    def report_sequence(request: dict[str, Any]) -> CallToolResult:
+        """Map full sequence-run replies in options.runs to the ordered images.
+        Reports time breaks, deliveries and possible duplicates. Never merges or removes targets."""
+        return result("sequence-report", service.sequence("sequence-report", request, policy))
 
     @tool("sequence-check")
     def check_sequence(request: dict[str, Any]) -> CallToolResult:
@@ -208,14 +215,16 @@ def create_server(policy: service.PathPolicy, *, workflow_files=(), allowed_sett
 
     @tool("alignment-probe")
     def probe_alignment(request: dict[str, Any]) -> CallToolResult:
-        """Try up to four camera settings on a limited star sample. Never writes project settings.
+        """Try up to four camera settings on a limited star sample. Set options.source_start for
+        a contiguous slice and include_names=true to return basenames. Check status and pairs.
         Inputs: images (directory or list), options, summary.
         """
         return result("alignment-probe", service.sequence("alignment-probe", request, policy))
 
     @tool("sequence-review")
     def review_sequence(request: dict[str, Any]) -> CallToolResult:
-        """Review a detections JSON object or path for recurring positions, motion and optical artifacts.
+        """Review detections for recurring positions, motion and optical artifacts.
+        Set pixel_budget and supply ordered images for RAW or raster evidence.
         Inputs: images (directory or list), options, summary.
         """
         return result("sequence-review", service.sequence("sequence-review", request, policy))

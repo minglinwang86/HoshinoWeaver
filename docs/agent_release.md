@@ -1,6 +1,8 @@
 # HoshinoWeaver | Agent 适配版
 
-[R19 序列处理、审核与批量导出指南](sequence.md)
+**分段审核与成品核对**　可直接审核 RAW 裁片、回读竖拍构图并比较多张底图。用 `sequence-report` 或 MCP `report_sequence` 对照原始帧号、重叠目标、实际入画数和成品校验。主程序使用已有检测记录和已准备的画布或图层。
+
+[R20 序列处理、审核与批量导出指南](sequence.md)
 
 ## R18 源码分支更新 · 2026-12-20
 

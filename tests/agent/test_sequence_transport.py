@@ -13,7 +13,7 @@ from hoshicore.agent.mcp_server import create_server
 ROOT = Path(__file__).resolve().parents[2]
 ARGO = (ROOT / "hoshicore" / "agent" / "meteor_cli.py").exists()
 WRITE = {"sequence-run", "export-batch"}
-MAIN_TOOLS = {"seam-check": "check_seam", "radiant-check": "check_radiant",
+MAIN_TOOLS = {"sequence-report": "report_sequence", "seam-check": "check_seam", "radiant-check": "check_radiant",
               "sequence-check": "check_sequence", "sequence-review": "review_sequence",
               "alignment-probe": "probe_alignment", "background-rank": "rank_backgrounds",
               "sequence-run": "run_sequence", "export-batch": "export_batch"}
@@ -41,6 +41,7 @@ def _requests(root):
         "radiant-check": dict(options=dict(detections=detect)),
         "seam-check": dict(images=images),
         "sequence-check": dict(images=images),
+        "sequence-report": dict(images=images),
         "alignment-probe": dict(images=images),
         "sequence-review": dict(options=dict(detections=detect)),
         "background-rank": dict(images=images),
@@ -52,6 +53,8 @@ def _requests(root):
 def _assert_data(root, name, data):
     if name == "sequence-check":
         assert data["counts"]["readable"] == 2
+    elif name == "sequence-report":
+        assert data["counts"]["frames"] == 2 and data["untested_indices"] == [0, 1]
     elif name == "alignment-probe":
         assert data["status"] == "no_solution" and data["sample_indices"] == [0, 1]
     elif name == "radiant-check":
@@ -100,6 +103,7 @@ def _outside_requests(root):
     yield "sequence-review", dict(options=dict(detections=str(root.parent/"outside.json")))
     yield "sequence-run", dict(_requests(root)["sequence-run"], output=str(root/"nested"),
                                stages={"sequence-review": {"detections": str(root.parent/"outside.json")}})
+    yield "sequence-report", dict(images=str(root), options=dict(runs=[str(root.parent/"outside.json")]))
     for name in sorted(WRITE):
         yield name, dict(_requests(root)[name], output=str(root.parent/"denied"))
 

@@ -1,6 +1,6 @@
 # Agent 接口的集成与兼容
 
-[R19 序列处理、审核与批量导出指南](sequence.md)
+[R20 序列处理、审核与批量导出指南](sequence.md)
 
 审阅时先看 launcher.py 的分派、hoshicore/agent/cli.py 的参数转换，再跟随 service.py 到具体操作。mcp_server.py 负责工具声明和调用。命令行可以在未安装 MCP 的环境中使用。修改参数时同步检查预演、写入授权、后台任务和两种调用方式的返回数据。
 

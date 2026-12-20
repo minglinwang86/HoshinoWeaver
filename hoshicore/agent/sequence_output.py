@@ -16,6 +16,8 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from .sequence_evidence import check_png
+
 
 def _options(values, allowed):
     if not isinstance(values, dict) or set(values) - set(allowed):
@@ -293,10 +295,16 @@ def _resume(directory, expected):
             raise ValueError("Invalid export bit depth")
         for field in ("width", "height"):
             _integer(record.get(field), 1, 2**31 - 1, field)
-        with Image.open(path) as header:
-            if (header.size != (record["width"], record["height"])
-                    or header.format != {"jpg": "JPEG", "png": "PNG", "tiff": "TIFF"}[fmt]):
-                raise ValueError("Export header mismatch")
+        if fmt == "png":
+            check_png(path, record["width"], record["height"], record["bits"], record["sha256"])
+        else:
+            with Image.open(path) as header:
+                if (header.size != (record["width"], record["height"])
+                        or header.format != {"jpg": "JPEG", "tiff": "TIFF"}[fmt]):
+                    raise ValueError("Export header mismatch")
+                depths = (header.bits,) if fmt == "jpg" else header.tag_v2.get(258, ())
+                if not depths or any(bit != record["bits"] for bit in depths):
+                    raise ValueError("Export bit depth mismatch")
         files.append({k: record[k] for k in ("name", "width", "height", "bits", "bytes", "sha256")})
     source_bits = data.get("source_bits")
     if source_bits not in (8, 16, 32):
@@ -335,6 +343,8 @@ def _publish(source, target, info):
         data = dict(info, files=files, source_bits=source_bits, negative_samples_clipped=low,
                     high_samples_clipped=high)
         (stage / "manifest.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
+        # A first export and a resume must pass the same checks before delivery.
+        data = _resume(stage, info)
         # Sibling staging keeps the final directory publication on one filesystem.
         if os.path.lexists(target):
             raise FileExistsError("Export destination exists")
@@ -363,4 +373,6 @@ def export(paths: list[str], options: dict, output: str) -> dict:
     info = dict(format="sequence.export.v1", source_sha256=hashlib.sha256(source).hexdigest(),
                 settings=settings)
     data = _resume(target, info) if reused else _publish(source, target, info)
-    return dict(data, reused=reused, counts=dict(files=len(data["files"]), errors=0))
+    check = dict(status="verified", files=len(data["files"]),
+                 checks=["format", "dimensions", "bits", "bytes", "sha256"])
+    return dict(data, reused=reused, output_check=check, counts=dict(files=len(data["files"]), errors=0))

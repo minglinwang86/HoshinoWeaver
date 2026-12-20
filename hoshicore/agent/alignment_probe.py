@@ -67,6 +67,10 @@ def _read(path):
     return frame.shape, StarDetectionCache.from_image(frame).pywt_stars
 
 
+def _minimum(left, right):
+    return max(8, math.ceil(.1 * min(left, right)))
+
+
 def _quality(plan, stars):
     """Check all adjacent sample pairs, not just inliers retained by BA."""
     from scipy.spatial import cKDTree
@@ -76,7 +80,7 @@ def _quality(plan, stars):
     matches, p90, required = [], [], []
     for i in range(len(stars) - 1):
         a, b = stars[i].positions, stars[i + 1].positions
-        required.append(max(8, math.ceil(.1 * min(len(a), len(b)))))
+        required.append(_minimum(len(a), len(b)))
         left = plan.frame(i).rotation_ref_to_src
         right = plan.frame(i + 1).rotation_ref_to_src
         if left is None or right is None or not len(a) or not len(b):
@@ -102,7 +106,7 @@ def _quality(plan, stars):
     worst = max(p90, default=None)
     enough = all(n >= target for n, target in zip(matches, required))
     ok = enough and worst is not None and worst <= RELAXED_POLICY_MAX_RESIDUAL_P90_PX
-    return dict(matches=matches, enough_matches=enough, min_matches=min(matches), worst_pair_p90_px=worst,
+    return dict(matches=matches, required_matches=required, enough_matches=enough, min_matches=min(matches), worst_pair_p90_px=worst,
                 median_pair_p90_px=float(np.median(p90)) if p90 else None,
                 passed=bool(ok))
 
@@ -157,6 +161,14 @@ def probe(paths: list[str], options: dict) -> dict:
     from ..component.norma.intrinsics_from_exif import (
         FOCAL_METADATA_TOLERANCE, exif_focal_sources, lens_type_from_exif)
 
+    from .sequence_report import identify
+    if not isinstance(options, dict):
+        raise ValueError("Invalid probe options")
+    options = dict(options)
+    start = options.pop("source_start", 0)
+    names = options.pop("include_names", False)
+    if type(start) is not int or not 0 <= start <= 2**31 - 1 or type(names) is not bool:
+        raise ValueError("Expected nonnegative source_start and boolean include_names")
     config = _settings(options)
     budget = config.pop("budget")
     size = min(config.pop("sample_size"), len(paths))
@@ -165,7 +177,8 @@ def probe(paths: list[str], options: dict) -> dict:
     if size < 2:
         raise ValueError("alignment-probe requires at least two images")
     indices = np.linspace(0, len(paths)-1, size).round().astype(int).tolist()
-    report = dict(sample_indices=indices, attempts=[], recommended=None, status="no_solution")
+    samples = [dict(local_index=i, source_index=start+i, **identify(paths[i], names)) for i in indices]
+    report = dict(samples=samples, sample_indices=indices, attempts=[], recommended=None, status="no_solution")
     stars = []
     reference_shape = None
     for index in indices:
@@ -178,6 +191,9 @@ def probe(paths: list[str], options: dict) -> dict:
         stars.append(detections)
         reference_shape = shape
     report["star_counts"] = [len(item.positions) for item in stars]
+    pairs = [dict(source_indices=[start+i, start+j], required=_minimum(a, b))
+             for i, j, a, b in zip(indices, indices[1:], report["star_counts"], report["star_counts"][1:])]
+    report["sample_pairs"] = pairs
     if min(report["star_counts"]) < 8:
         return dict(report, reason="insufficient_stars")
     try:
@@ -199,6 +215,8 @@ def probe(paths: list[str], options: dict) -> dict:
             row = _attempt(trial, stars, reference_shape, exif)
         except (ValueError, RuntimeError, ArithmeticError, np.linalg.LinAlgError, cv2.error, AlignmentError) as error:
             row = dict(passed=False, reason=_reason(error))
+        row["pairs"] = [dict(pair, matches=n, enough=n >= pair["required"] if n is not None else None)
+                        for pair, n in zip(pairs, row.get("matches", [None]*len(pairs)))]
         report["attempts"].append(dict(row, options=trial))
     valid = [item for item in report["attempts"] if item["passed"]]
     if valid:
@@ -209,5 +227,5 @@ def probe(paths: list[str], options: dict) -> dict:
         # Suggest a separate, bounded retry. Never expand the current budget.
         larger = min(len(paths), 8)
         if larger > size or min(len(trials), 4) > budget:
-            report["retry_options"] = dict(config, sample_size=larger, budget=4)
+            report["retry_options"] = dict(config, sample_size=larger, budget=4, source_start=start, include_names=names)
     return report

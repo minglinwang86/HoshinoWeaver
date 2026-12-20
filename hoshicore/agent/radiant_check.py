@@ -4,8 +4,9 @@ from collections import Counter
 
 import numpy as np
 
-from .track_coordinates import adapt_views, locate
-from .sequence_review import _calibration, _catalog, _crop, _grid, _number, _require
+from .track_coordinates import adapt_views, background_visibility, locate
+from .sequence_review import (_PixelUnavailable, _calibration, _catalog, _crop, _grid, _identifier,
+                              _number, _require)
 
 
 def _point(point, width, height):
@@ -59,6 +60,9 @@ def measure(paths, options):
     view = adapt_views(options, model, frames)
     _require(isinstance(view["overrides"], dict) and
              set(view["overrides"]) <= {row["id"] for row in rows}, "main_tracks")
+    if view["grid"] is not None:
+        _require(set(view["grid"]["offsets"]) <= {row["id"] for row in rows},
+                 "composition candidate_ids")
     radiant = options.get("reference_xy")
     tracks = options.get("tracks", {})
     threshold = options.get("threshold_deg", 3.)
@@ -69,6 +73,14 @@ def measure(paths, options):
     _require(type(offset) is int and 0 <= offset <= 100000 and
              type(limit) is int and 1 <= limit <= 100, "pagination")
     _require(isinstance(tracks, dict) and set(tracks) <= {c["id"] for c in rows}, "track IDs")
+    if "candidate_ids" in options:
+        selected = options["candidate_ids"]
+        _require(isinstance(selected, list) and 1 <= len(selected) <= 100 and
+                 all(isinstance(key, str) for key in selected) and
+                 len(set(selected)) == len(selected), "candidate_ids")
+        wanted = set(selected)
+        rows = [row for row in rows if row["id"] in wanted]
+        _require(len(rows) == len(wanted), "candidate_ids")
     if radiant is not None:
         _require(_point(radiant, *_grid(frames[0])[:2]), "reference_xy")
     direction = None
@@ -79,27 +91,38 @@ def measure(paths, options):
         direction = ray / np.linalg.norm(ray)
     suggested, protected = [], []
     recorded = set(options.get("recorded_tracks", ()))
-    result, counts = [], Counter()
+    result, counts, candidates = [], Counter(), []
     for row in rows[offset:offset+limit]:
         n = ids[row["frame_id"]]
+        # Explicit caller tracks take precedence over a recorded detector axis.
+        observed = row["id"] in recorded
         points = tracks.get(row["id"])
+        if points is None and row.get("observation_endpoints") is not None:
+            _require(_identifier(row.get("observation_id")), "observation id")
+            points = row["observation_endpoints"]
+            observed = True
         source, residual, reason = None, None, None
         if points is not None:
             _require(isinstance(points, list) and len(points) == 2 and
                      all(_point(p, *_grid(frames[n])[:2]) for p in points), "track endpoints")
             x, y, w, h = row["xywh"]
             _require(all(x <= u <= x+w and y <= v <= y+h for u, v in points), "track outside box")
-            source = "observation" if row["id"] in recorded else "provided"
+            source = "observation" if observed else "provided"
+        pixel_checked, pixel_error = False, None
         if source is None and budget:
             budget -= 1
             try:
                 points = _line(*_crop(paths[n], frames[n], row["xywh"]))
-            except (OSError, EOFError):
+                pixel_checked = True
+            except _PixelUnavailable as exc:
+                pixel_error = str(exc)
                 reason = "pixel_unavailable"
             if points:
                 source = "estimated"
         rotation = options.get("geometry", {}).get("rotations", {}).get(row["frame_id"])
         positions = locate(view, model, rotation, row, points)
+        candidates.append((row, points, rotation))
+        counts["projection_" + positions["projection_status"]] += 1
         if model is None:
             reason = "missing_geometry"
         elif direction is None:
@@ -121,9 +144,11 @@ def measure(paths, options):
         locked = (row.get("frame_status") == "reviewed" or bool(row.get("previously_confirmed"))
                   or row.get("kind") == "manual" or row.get("decision_source") in ("explicit", "manual")
                   or (row.get("decision") is not None and row.get("decision_source") != "threshold"))
-        if reasons:
+        if reasons and not pixel_error:
             (protected if locked else suggested).append(row["id"])
         counts[state] += 1
+        counts["pixel_checked"] += int(pixel_checked)
+        counts["pixel_unavailable"] += int(pixel_error is not None)
         counts["located"] += int(positions["main"] is not None)
         counts["icrs"] += int(positions["icrs"] is not None)
         counts["direction_measured"] += int(bool(points and math.dist(*points) >= 8))
@@ -132,14 +157,23 @@ def measure(paths, options):
         if points and math.dist(*points) >= 8:
             delta = np.subtract(points[1], points[0])
             axis = math.degrees(math.atan2(delta[1], delta[0])) % 180
+        direction_source = source if axis is not None else "unknown"
+        counts["direction_" + direction_source] += 1
         result.append(dict(candidate_id=row["id"], frame_id=row["frame_id"], status=state,
                            deviation_deg=residual, reason=reason, evidence=source, source_axis_deg=axis,
+                           direction_source=direction_source,
+                           pixel_checked=pixel_checked, pixel_error=pixel_error,
                            endpoints=points, decision=row.get("decision"), protected=locked,
                            review_reasons=reasons, **positions))
     counts.update(suggested_reject=len(suggested), protected_review=len(protected))
-    for k in ("review", "unknown", "consistent"):
+    for k in ("review", "unknown", "consistent", "direction_observation", "direction_provided",
+              "direction_estimated", "direction_unknown", "direction_measured", "pixel_checked",
+              "pixel_unavailable"):
         counts.setdefault(k, 0)
-    return dict(counts=dict(counts), sky_region=view["info"], main_frame_id=view["main_id"],
+    visibility = (background_visibility(options["background_frame_ids"], frames, model,
+                                        options.get("geometry"), candidates)
+                  if "background_frame_ids" in options else [])
+    return dict(background_visibility=visibility, counts=dict(counts), sky_region=view["info"], main_frame_id=view["main_id"],
                 icrs_calibrated=view["transform"] is not None and model is not None,
                 suggested_reject=suggested, protected_review=protected,
                 project_id=options.get("project_id"), revision=options.get("expected_revision"),

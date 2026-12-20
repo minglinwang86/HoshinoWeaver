@@ -7,6 +7,7 @@ from .ai_protocol import ServiceError
 from .sequence_check import IMAGE, INCOMPLETE
 
 COMMANDS = {
+    "sequence-report": "Map executed runs to original frames, time gaps, overlap and delivery checks.",
     "radiant-check": "Compare angular direction, sky overlap, main pixels and optional ICRS coordinates. Advisory only.",
     "seam-check": "Measure residual shift between two already projected layers in a shared ground region.",
     "sequence-check": "Check image headers, download state, sizes, focal inconsistencies and time gaps.",
@@ -18,10 +19,10 @@ COMMANDS = {
 }
 WRITE = {"sequence-run", "export-batch"}
 OPTIONS = {
-    "radiant-check": "detections geometry tracks reference_xy threshold_deg pixel_budget offset limit main_image sky_mask main_frame_id main_tracks sky_reference",
+    "radiant-check": "detections geometry tracks reference_xy threshold_deg pixel_budget offset limit composition display_crop_xywh display_size candidate_ids background_frame_ids main_image sky_mask main_frame_id main_tracks sky_reference",
     "seam-check": "roi_xywh threshold_px reference_index",
     "sequence-check": "deep limit max_gap_seconds focal_length_mm",
-    "alignment-probe": "budget sample_size lens_type focal_length_mm crop_factor optimize_focal optimize_distortion optimize_principal_point",
+    "alignment-probe": "source_start include_names budget sample_size lens_type focal_length_mm crop_factor optimize_focal optimize_distortion optimize_principal_point",
     "sequence-review": "detections geometry window radius_px max_gap_seconds offset limit flagged_only pixel_budget detail",
     "background-rank": "top_k thumbnail_edge ground_start candidate_frames projected_boxes",
     "render": "preset long_edge roll_deg input_space meteor_layers sky_mask placement",
@@ -29,9 +30,12 @@ OPTIONS = {
 }
 
 
+REPORT_OPTIONS = ["runs", "include_names", "max_gap_seconds"]
+
+
 def describe():
     return {k: {"description": v, "writes": k in WRITE,
-                "options": OPTIONS[k].split() if k in OPTIONS else [],
+                "options": OPTIONS[k].split() if k in OPTIONS else (REPORT_OPTIONS if k == "sequence-report" else []),
                 **({"stages": {s: opts.split() for s, opts in OPTIONS.items()}} if k=="sequence-run" else {}),
                 "fields": (["images", "stages", "source", "output", "resume", "plan", "summary"]
                            if k == "sequence-run" else ["images", "options", "summary"] +
@@ -80,10 +84,16 @@ def _images(value, resolve):
 
 
 def prepare(command, options, resolve):
-    if command not in OPTIONS or not isinstance(options, dict) or set(options)-set(OPTIONS[command].split()):
-        raise ValueError("Invalid command or unknown sequence option")
+    if command not in OPTIONS or not isinstance(options, dict):
+        raise ValueError("Expected known sequence command and options object")
+    allowed = OPTIONS[command].split()
+    unknown = sorted(set(options) - set(allowed))
+    if unknown:
+        raise ValueError(f"{command}: unknown option {unknown[0]!r}. Allowed: {', '.join(allowed)}")
     data = dict(options)
     if command == "radiant-check":
+        if "composition" in data:
+            data["composition"] = _document(data["composition"], resolve)
         for key in ("main_image", "sky_mask"):
             if key in data:
                 path = Path(resolve(_name(data[key])))
@@ -130,13 +140,16 @@ def compact(data):
     if not isinstance(data, dict):
         return data
     result = {k: v for k, v in data.items() if k not in {
-        "items", "attempts", "placements", "examples", "images", "frames", "candidates", "artifacts",
+        "source_ids", "items", "attempts", "placements", "examples", "images", "frames", "candidates", "artifacts",
         "suggested_reject", "protected_review", "changes", "writes", "stages", "events", "errors", "failed_frames", "result", "files"}}
     for key in ("attempts", "items", "examples", "placements", "errors", "files"):
         if isinstance(data.get(key), (list, dict)):
             result[key+"_count"] = len(data[key])
     if isinstance(data.get("items"), list) and data["items"] and "index" in data["items"][0] and "score" in data["items"][0]:
         result["best_index"] = data["items"][0]["index"]
+    if isinstance(data.get("background_visibility"), list):
+        result["background_visibility"] = [{k: v for k, v in row.items() if not k.endswith("_ids")}
+                                           for row in data["background_visibility"]]
     if isinstance(data.get("stages"), dict):
         result["stages"] = {name: compact(row) for name, row in data["stages"].items()}
     return result
@@ -157,6 +170,24 @@ def execute(command, request, resolve, output_path, summary=False):
                 allowed.add("output")
             if set(request)-allowed:
                 raise ValueError("Unknown request field")
+            if command == "sequence-report":
+                from .sequence_report import report
+                options = request.get("options", {})
+                if not isinstance(options, dict) or set(options)-set(REPORT_OPTIONS):
+                    raise ValueError("sequence-report expects runs, include_names and max_gap_seconds")
+                runs = options.get("runs", [])
+                if not isinstance(runs, list) or len(runs) > 64:
+                    raise ValueError("Expected up to 64 run results")
+                docs = []
+                remaining = 64 * 1024**2
+                for run in runs:
+                    doc = _document(run, resolve)
+                    remaining -= len(json.dumps(doc, allow_nan=False).encode())
+                    if remaining < 0:
+                        raise ValueError("Run reports exceed 64 MiB")
+                    docs.append(doc)
+                result = report(paths, dict(options, runs=docs))
+                return compact(result) if summary or request.get("summary") else result
             options = prepare(command, request.get("options", {}), resolve)
             if command == "export-batch":
                 from .sequence_output import export

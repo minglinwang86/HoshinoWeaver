@@ -1,4 +1,6 @@
-# R19 Agent 操作手册 · HoshinoWeaver 与 Argo
+# R20 Agent 操作手册 · HoshinoWeaver 与 Argo
+
+**分段审核与成品核对**　可直接审核 RAW 裁片、回读竖拍构图并比较多张底图。用 `sequence-report` 或 MCP `report_sequence` 对照原始帧号、重叠目标、实际入画数和成品校验。主程序使用已有检测记录和已准备的画布或图层。
 
 ## 检查流星位置和地景
 
@@ -10,7 +12,7 @@
 
 先用 `python launcher.py commands` 获取 `data.sequence`。用 `sequence-check --summary` 检查素材，在确定参数前用 `alignment-probe` 试算。`sequence-review` 提供复核证据，`background-rank` 给出候选底图。两者不自动写回。`sequence-run` 先传 `plan:true`，确认写入范围后执行，续算使用相同目录并传 `resume:true`。独立转码用 `export-batch`。任务简报可用 `jobs status 任务编号 --summary` 或在 MCP 任务查询中传 `detail="summary"`。
 
-[R19 序列处理、审核与批量导出指南](sequence.md)
+[R20 序列处理、审核与批量导出指南](sequence.md)
 
 **适用范围**　`agent-adapted` 源码分支。以下命令使用已安装依赖和算子的 Python 环境。分别在对应源码根目录执行。旧安装包先查询实际支持的命令。MCP 是可选入口，以下流程可单独使用 CLI。
 

@@ -129,8 +129,10 @@ def check(paths, options):
     positive = [gap for _, gap in intervals if gap > 0]
     cadence = median(positive) if positive else None
     max_gap = options.get("max_gap_seconds", cadence * 2 if cadence else None)
+    time_breaks = []
     for i, gap in intervals:
         if gap <= 0 or (max_gap is not None and gap > max_gap):
+            time_breaks.append(dict(index=i, previous=i-1, seconds=gap))
             issue("non_increasing_time" if gap <= 0 else "time_gap", i, previous=i-1, seconds=gap)
     for k, name in enumerate(("size", "camera", "lens", "focal"), 1):
         index = _first_mismatch(rows, k)
@@ -139,7 +141,7 @@ def check(paths, options):
     return dict(counts=dict(frames=len(paths), readable=len(rows), failed=len(paths)-len(rows),
                             missing_time=sum(row[-1] is None for row in rows),
                             unknown_lens=sum(row[3] is None for row in rows)),
-                cadence_seconds=cadence, gap_limit_seconds=max_gap,
+                time_breaks=time_breaks, cadence_seconds=cadence, gap_limit_seconds=max_gap,
                 sizes=[list(x) for x in sorted({r[1] for r in rows})[:limit]],
                 focal_mm=sorted({r[4] for r in rows if r[4]})[:limit],
                 issues=dict(counts), examples=examples, deep=deep,

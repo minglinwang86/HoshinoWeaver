@@ -17,8 +17,11 @@ HoshinoWeaver (织此星辰, HNW) 是一个为天文摄影设计的通用图像�
 访问 [官网](https://hoshinoweaver.springcitystudio.top/) 以了解更多最新信息。
 
 <a id="r19"></a>
+<a id="r20"></a>
 
-## Agent 适配版 R19 更新说明
+## Agent 适配版 R20 更新说明
+
+**分段审核与成品核对**　可直接审核 RAW 裁片、回读竖拍构图并比较多张底图。用 `sequence-report` 或 MCP `report_sequence` 对照原始帧号、重叠目标、实际入画数和成品校验。主程序使用已有检测记录和已准备的画布或图层。
 
 **让助手先检查整组照片，再决定如何处理。** 你可以直接说“检查这个目录的照片，列出拍摄间隔异常和镜头冲突，先不要合成”。助手可以通过本机命令行完成检查，也可连接 MCP。先运行 `python launcher.py commands`，检查 `data.sequence` 是否提供以下入口。
 

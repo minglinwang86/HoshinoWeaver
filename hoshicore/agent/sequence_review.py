@@ -181,26 +181,61 @@ def _motion(i, n, groups, centers, segments, radius):
     return False
 
 
+class _PixelUnavailable(Exception):
+    """Stable local error code. Do not copy native codec diagnostics into replies."""
+
+
+def _read_crop(path, expected, crop):
+    from PIL import Image
+    from ..component.utils import RAW_SUFFIX
+    if Path(path).suffix[1:].lower() in RAW_SUFFIX:
+        import rawpy
+        from ..component.image_io import open_raw, raw_rendered_size
+        try:
+            with open_raw(path) as raw:
+                if raw_rendered_size(raw.sizes) != expected:
+                    raise _PixelUnavailable("grid_mismatch")
+                # LibRaw renders in display orientation. Use the same preview
+                # convention as the detector, then apply compute_turns once.
+                rgb = raw.postprocess(output_color=rawpy.ColorSpace(4), output_bps=8,
+                                      use_camera_wb=True, no_auto_bright=True)
+        except rawpy.LibRawFileUnsupportedError as exc:
+            raise _PixelUnavailable("unsupported_raw") from exc
+        except rawpy.LibRawError as exc:
+            raise _PixelUnavailable("raw_decode_failed") from exc
+        if rgb.shape[:2] != expected[::-1]:
+            raise _PixelUnavailable("grid_mismatch")
+        left, top, right, bottom = crop
+        return Image.fromarray(rgb[top:bottom, left:right])
+    with Image.open(path, formats=("JPEG", "PNG", "TIFF", "WEBP")) as im:
+        if im.size != expected:
+            raise _PixelUnavailable("grid_mismatch")
+        return im.crop(crop)
+
+
 def _crop(path, frame, box):
     """Materialize only one image at a time; cap the analysis grid at 640 pixels."""
     from PIL import Image
     import numpy as np
     w, h, k = _grid(frame)
+    if w*h > 80000000:
+        raise _PixelUnavailable("pixel_limit")
     x, y, a, b = box
-    with Image.open(path, formats=("JPEG", "PNG", "TIFF", "WEBP")) as im:
-        _require(im.size == ((h, w) if k%2 else (w, h)) and w*h <= 80000000, "pixel dimensions")
-        # Map the compute box back to its unrotated source before cropping.
-        x0, y0 = max(0, int(x)-8), max(0, int(y)-8)
-        x1, y1 = min(w, math.ceil(x+a)+8), min(h, math.ceil(y+b)+8)
-        crop = x0, y0, x1, y1
-        for _ in range(k):
-            l, t, r, d = crop
-            crop = h-d, l, h-t, r
-            w, h = h, w
-        roi = im.crop(crop)
+    # Map the compute box back to its unrotated source before cropping.
+    x0, y0 = max(0, int(x)-8), max(0, int(y)-8)
+    x1, y1 = min(w, math.ceil(x+a)+8), min(h, math.ceil(y+b)+8)
+    crop = x0, y0, x1, y1
+    for _ in range(k):
+        left, top, right, bottom = crop
+        crop = h-bottom, left, h-top, right
+        w, h = h, w
+    try:
+        roi = _read_crop(path, (w, h), crop)
         roi.thumbnail((640, 640))
         image = np.ascontiguousarray(np.rot90(np.asarray(roi.convert("L")), k))
-        return image, ((x0, y0), ((x1-x0)/image.shape[1], (y1-y0)/image.shape[0]))
+    except (OSError, EOFError, ValueError, Image.DecompressionBombError) as exc:
+        raise _PixelUnavailable("decode_failed") from exc
+    return image, ((x0, y0), ((x1-x0)/image.shape[1], (y1-y0)/image.shape[0]))
 
 
 def _curved_ridge(image):
@@ -314,12 +349,13 @@ def review(paths: list[str], options: dict) -> dict:
     # Check long candidates first so bright, split beams receive evidence
     # even when the caller sets a small budget. Keep bounded ordering stable.
     by_extent = sorted(ordered, key=lambda i:-math.hypot(*rows[i]["xywh"][2:]))
-    local = {}
+    local, pixel_errors = {}, {}
     for i in by_extent[:budget]:
         n = row_frames[i]
         try:
             local[i] = _shape(*_crop(paths[n], frames[n], rows[i]["xywh"]), model)
-        except (OSError, EOFError):
+        except _PixelUnavailable as exc:
+            pixel_errors[i] = str(exc)
             local[i] = ["pixel_unavailable"]
     items, counts = [], Counter()
     for i, row in enumerate(rows):
@@ -350,13 +386,14 @@ def review(paths: list[str], options: dict) -> dict:
         items.append(dict(candidate_id=row["id"], frame_id=row["frame_id"], confidence=row.get("confidence"),
                           decision=row.get("decision"), protected=protected, priority=priority, reasons=reasons,
                           repeat_frames=len(sensor), sky_repeat_frames=len(stellar),
-                          evidence_frame_ids=[frames[m]["id"] for m in evidence], pixel_checked=checked))
+                          evidence_frame_ids=[frames[m]["id"] for m in evidence], pixel_checked=checked,
+                          pixel_error=pixel_errors.get(i)))
         counts.update(reasons)
     summary = dict(frames=len(frames), segments=segments[-1]+1, candidates=len(items),
                    flagged=sum(bool(x["reasons"]) for x in items),
                    protected=sum(x["protected"] for x in items), reasons=dict(counts),
                    pixel_checked=sum(x["pixel_checked"] for x in items), sky_mapped=len(sky),
-                   calibrated=model is not None)
+                   pixel_unavailable=len(pixel_errors), calibrated=model is not None)
     if flagged:
         items = [x for x in items if x["reasons"]]
     items.sort(key=lambda x: ({"high":0, "review":1, "normal":2}[x["priority"]], -len(x["reasons"]),

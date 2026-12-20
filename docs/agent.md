@@ -1,6 +1,8 @@
 # HoshinoWeaver | AI 助手与 MCP
 
-[R19 序列处理、审核与批量导出指南](sequence.md)
+**分段审核与成品核对**　可直接审核 RAW 裁片、回读竖拍构图并比较多张底图。用 `sequence-report` 或 MCP `report_sequence` 对照原始帧号、重叠目标、实际入画数和成品校验。主程序使用已有检测记录和已准备的画布或图层。
+
+[R20 序列处理、审核与批量导出指南](sequence.md)
 
 [R18 用户更新与首次连接](../README.md#r18) · [Agent 操作手册](agent_manual.md) · [团队工程说明](engineering_r18.md)
 
@@ -59,7 +61,7 @@ python -m pip install "mcp>=2.4,<3"
 
 ## 工具与实际请求
 
-默认提供 **26 个工具**。启动端逐项允许更改设置后，最多 **27 个**。可执行堆栈降噪、校准叠加、对齐叠加、延时降噪、星轨叠加和星轨延时这 6 个内置工作流。下面的例子允许读写两个目录，默认不开放全局设置写入。
+默认提供 **27 个工具**。启动端逐项允许更改设置后，最多 **28 个**。可执行堆栈降噪、校准叠加、对齐叠加、延时降噪、星轨叠加和星轨延时这 6 个内置工作流。下面的例子允许读写两个目录，默认不开放全局设置写入。
 
 ~~~sh
 python /opt/HoshinoWeaver/launcher.py mcp --allow-root /data/night --allow-root /data/results

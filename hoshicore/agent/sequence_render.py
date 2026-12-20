@@ -6,11 +6,10 @@ import os
 from pathlib import Path
 import tempfile
 
-from PIL import Image
-
 from ..engine.allsky import framing
 from ..engine.meteor_placement import resolve_placement
 from . import allsky_render
+from .sequence_evidence import check_png, visibility
 
 
 class _StagePolicy:
@@ -97,6 +96,14 @@ def _report(result):
                 dtype=result["dtype"], input_space=result["input_space"])
 
 
+def _check_render(image, data, request):
+    bits = {"uint8": 8, "uint16": 16}[data["dtype"]]
+    data["output_check"] = check_png(image, data["width"], data["height"], bits, data["sha256"])
+    ids = [row["id"] for row in request["meteor_layers"]]
+    data.update(visibility(data["placements"], ids, data["counts"]))
+    data["counts"]["source_count"] = len(ids)
+
+
 def render(paths, options, folder, resolve, resume, plan):
     """Plan or publish a full render folder. Never load a file path from a checkpoint."""
     from .sequence_run import _cached, _digest, _file
@@ -121,9 +128,7 @@ def render(paths, options, folder, resolve, resume, plan):
         data = _cached(report, key)
         if data.get("sha256") != _file(image):
             raise ValueError("Damaged cached render")
-        with Image.open(image) as header:
-            if header.format != "PNG" or header.size != (data.get("width"), data.get("height")):
-                raise ValueError("Invalid cached render header")
+        _check_render(image, data, request)
         reused = True
     elif plan:
         return dict(state="pending", reused=False, key=key, rendered_file=None)
@@ -138,6 +143,7 @@ def render(paths, options, folder, resolve, resume, plan):
                 raise ValueError("Render input changed while running")
             data = _report(result)
             data["sha256"] = _file(staged_image)
+            _check_render(staged_image, data, request)
             record = {"key": key, "data": data, "sha256": _digest(data)}
             (stage / "report.json").write_text(json.dumps(record, allow_nan=False), encoding="utf-8")
             if os.path.lexists(target):

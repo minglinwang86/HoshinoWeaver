@@ -98,5 +98,6 @@ def test_tiny_overlap_does_not_pass_for_dense_star_fields():
     shifted = pts.copy()
     shifted[10:, 0] += 500
     quality = api._quality(plan, [SimpleNamespace(positions=p) for p in (pts, shifted)])
+    assert quality["required_matches"] == [25]
     assert quality["min_matches"] == 10
     assert not quality["passed"]

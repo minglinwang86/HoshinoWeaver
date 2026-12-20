@@ -4,6 +4,7 @@
 
 | 命令行 | MCP 工具 | 用途 | 写入 |
 | --- | --- | --- | --- |
+| `sequence-report` | `report_sequence` | 汇总分段交付并检查重叠 | 无 |
 | `sequence-check` | `check_sequence` | 检查缺帧、下载状态与元数据 | 无 |
 | `alignment-probe` | `probe_alignment` | 抽样比较镜头参数 | 无 |
 | `sequence-review` | `review_sequence` | 按可疑程度排列流星候选 | 无 |
@@ -259,7 +260,7 @@ python launcher.py radiant-check --request "D:/night/direction.json" --allow-roo
 
 - `reference_xy` 是辐射点在几何解**参考帧**中的像素坐标。使用已确认的辐射点。省略后仍可查看轨迹和主图位置，辐射点偏差为未知。`threshold_deg` 默认 3°，仅供筛查。
 - `tracks` 可直接提供已测端点，例如 `{"c1":[[120,80],[201,132]]}`。端点在对应帧的计算网格和候选框内。未提供方向时，可用 `pixel_budget` 限定每页最多读取 64 处候选区域。它从局部亮线估算长轴，平行线、反光和星点都可能干扰测量。无可靠方向时只报告框中心。
-- `main_image` 是用于识别天空的底图，宜使用叠加流星之前的底图。`main_frame_id` 表示其在几何解中的帧号，省略时采用参考帧。底图必须保持同一镜头、方向、尺寸及裁切。默认运行本机 SkySeg，也可用 `sky_mask` 传同尺寸黑地白天的蒙版。灰色过渡、透明像素和黑色空洞保留为未知。
+- `main_image` 是用于识别天空的底图，宜使用叠加流星之前的底图。`main_frame_id` 表示其在几何解中的帧号，省略时采用参考帧。未提供构图清单或显式轨迹时，底图必须保持同一镜头、方向、尺寸及裁切。默认运行本机 SkySeg，也可用 `sky_mask` 传同尺寸黑地白天的蒙版。灰色过渡、透明像素和黑色空洞保留为未知。
 - 拼接、重新投影或手动移动后的成片要显式传 `main_tracks`，按编号给出该画布上的两端点。使用这个映射时，未列出的候选没有主图位置。只给一对端点时按直线采样，强弯曲轨迹请人工复核。不能从已经混合的单张照片恢复逐条检测记录。
 - `sky_reference` **仅在知道标定值时填写**。示例 `{"ra_deg":120.5,"dec_deg":24.2,"up_pa_deg":15,"right":"west"}` 表示几何参考相机光轴的 ICRS 赤经、赤纬、画面向上方向从天北向东量的位置角，以及零转角时画面右侧对应的方向（`east` 或 `west`）。光轴是相机主点对应的方向。角度以度为单位，赤经不是小时。需有相机内参、畸变和逐帧旋转。该功能不自动解星图。缺少标定时 `icrs` 为空，不能用样例值代替。
 - `items` 每一行以 `candidate_id` 和 `frame_id` 关联。`main.xy` 从左上角开始，x 向右、y 向下。`normalized_xy` 分别除以宽和高。`source_axis_deg` 和 `main.axis_deg` 从画面向右顺时针量，`icrs.axis_pa_deg` 从天北向东量，均为 0 至 180° 的无向轴。`icrs.ra_deg`、`dec_deg` 和 `endpoints` 给出中心与端点的赤经赤纬。`reference_ray` 为参考相机坐标系的单位方向。单张照片不能仅靠轴线判定飞行方向。
@@ -267,3 +268,45 @@ python launcher.py radiant-check --request "D:/night/direction.json" --allow-roo
 - `suggested_reject` 汇总超出辐射点容差、明确全部在地景或完全在画布同一侧外面的候选。已确认、人工新增或有显式审核决定的记录单列为 `protected_review`。所有结果仅给建议。重投影失败、方向不明、跨界及蒙版不确定都不能单独作为删除依据。
 
 用户确认后，按候选和图层的对应关系从新构图的 `meteor_layers` 列表中去掉核准排除的层，并一并清理相应的微调参数。使用新输出路径，保留原始图层。多个候选若已合并在同一图层，需要回到独立素材或审核工程处理。
+
+## 用原始帧号审核并核对交付
+
+想让助手处理分段照片时，可以说“按整组编号列出拍摄断点，试算第 27 到 32 帧。对同一批候选比较两张底图，先告诉我缺少证据和可能出画的编号。确认保留项后再导出，最后核对重叠帧。”
+
+### 对齐试算与审核
+
+序号从 0 开始。对连续片段调用 `alignment-probe` 时，把片段起点填入 `options.source_start`，如 `27`。`samples` 的 `local_index` 是片段下标，`source_index` 是原序列下标。`source_id` 来自本机规范化路径，换路径会变化，文件内容变化不会改变该编号。只有传 `include_names:true` 才显示文件名。非连续列表请按 `source_id` 对照整组报告，勿用起点推算。
+
+`attempts[].pairs` 列出每对样本的原序号、`matches` 和 `required`。门槛为 8 与两帧中较少星点数的 10% 向上取整两者中的较大值。未算出匹配时返回空值。还需检查残差和最终 `status`，试算通过不保证全组对齐。
+
+`sequence-review` 与 `radiant-check` 在有序 `images` 和非零 `pixel_budget` 下可读取 RAW。用原图解码方向和计算网格裁片。单个裁片的 `pixel_error` 如 `grid_mismatch`、`raw_decode_failed`、`unsupported_raw`、`pixel_limit`、`decode_failed` 需单独复核，其他候选继续。查看 `pixel_unavailable` 统计。方向优先采用手工提供的端点，其次用有效观测，缺失时才按预算估计。`direction_source` 对应 `provided`、`observation`、`estimated` 或 `unknown`。方向轴没有区分头尾，缺少天球标定仍无法获得绝对赤经赤纬。
+
+### 比较底图与回读竖幅
+
+下面是 `radiant-check` 的独立请求。把示例编号换成实际检测结果和已求解的帧号。
+
+~~~json
+{"options":{"detections":"D:/night/detections.json","geometry":"D:/night/geometry.json","candidate_ids":["c1","c2"],"background_frame_ids":["frame-2","frame-9"],"limit":100}}
+~~~
+
+`candidate_ids` 可选 1 到 100 个，按原检测顺序分页。`background_frame_ids` 可选 1 到 32 个。`background_visibility` 只预测当前页在原始底图的几何可见性，不含后续裁切、蒙版或人工位移。先比较 `visible`、`outside` 和 `unknown`，再看相应 ID、`center_only_ids` 和 `partial_ids`。最终以实际渲染为准。
+
+回读单底图成品时，在 `options` 增加 `"main_image":"D:/night/final.png","composition":"D:/night/composition.json"`。清单可用原生单底图 v1 对象或授权文件，程序按计算画布缩放、逐条位移和 `display_turns` 转换。若成品另行裁切和缩放，按显示方向给出 `display_crop_xywh` 和最终 `display_size:[宽,高]`。不按尺寸猜方向。自定义全景另用 `main_tracks`，不能与 `composition` 混用。
+
+`projection_status` 报告投影问题。`main.canvas_state` 区分仅框中心越界 `center_outside`、部分轨迹越界 `partial_canvas` 和整条在外 `outside_canvas`。`main.sky_status=no_mask` 表示没有天空证据。只有中心位置或投影失败时，保留候选供核对。
+
+### 分段报告与验收
+
+将整组原片目录和各段完整 `sequence-run` 响应保存位置写入 `D:/night/report.json`。`runs` 也接受完整响应对象或其 `data`，最多 64 份，合计不超过 64 MiB。使用同一台机器和原有路径，勿使用 `plan` 或 `summary` 结果。省略 `runs` 可先取得原片索引和时间断点。
+
+~~~json
+{"images":"D:/night/photos","options":{"runs":["D:/night/first.json","D:/night/second.json"],"include_names":true}}
+~~~
+
+~~~powershell
+python launcher.py sequence-report --request "D:/night/report.json" --allow-root D:/night
+~~~
+
+MCP 调用 `report_sequence`，把同一个请求对象放在 `request` 中。`sequence-report` 是独立只读命令。`time_breaks` 列出时序异常，`segments[].source_indices` 是每段完整映射，`alignment_completed` 表示执行过对齐阶段，`probe_status` 单独表示试算结果。`untested_indices` 表示未被传入的任务覆盖的原片。`overlap_frames` 按原片编号列出重复出现的帧，`possible_duplicates` 提示同帧入选目标 ID 相同或框交并比至少 0.8 的跨段记录。缺少入选框时仍需人工比较。分段的渲染数不能直接相加当作独立流星数。程序不会自动合并或删除。
+
+`sequence-run` 返回的 `data.status` 区分分析结束 `analysis_complete`、仅渲染 `rendered`、已交付 `delivered`、部分出画 `delivered_with_outside` 和选中图层全部不可见 `no_visible_targets`。核对 `rendered_ids`、`outside_ids`、`warnings` 和 `output_check`。报告汇总执行当时的文件校验结果，需再次检查磁盘文件时用原请求 `resume:true`。文件完整不代表候选已确认为流星。

@@ -96,8 +96,10 @@ def test_parallel_and_budget(tmp_path):
     data = review(paths, dict(detections=doc, pixel_budget=2))
     assert data["summary"]["reasons"]["pixel_unavailable"] == 1
     Image.new("L", (240, 400)).save(paths[0])
-    with pytest.raises(ValueError, match="dimensions"):
-        review(paths, dict(detections=doc, pixel_budget=1))
+    failed = review(paths, dict(detections=doc, pixel_budget=1))
+    assert failed["summary"]["pixel_unavailable"] == 1
+    assert failed["total"] == data["total"]
+    assert [item["pixel_error"] for item in failed["items"] if item["pixel_error"]] == ["grid_mismatch"]
 
 
 def test_rotated_arc(tmp_path):

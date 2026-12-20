@@ -1,0 +1,1371 @@
+{
+  "schema_version": "1",
+  "command": "capabilities",
+  "ok": true,
+  "data": {
+    "models": [
+      {
+        "name": "skyseg_v2",
+        "service": "segmentation",
+        "present": true,
+        "workflow": "sky_segmentation"
+      },
+      {
+        "name": "meteor_classifier",
+        "service": "meteor_classification",
+        "present": true,
+        "workflow": "meteor_classify"
+      },
+      {
+        "name": "yolo26s_obb_v2",
+        "service": "meteor_detection",
+        "present": true,
+        "workflow": "meteor_predict"
+      },
+      {
+        "name": "yolov5s_v2",
+        "service": "meteor_detection",
+        "present": true,
+        "workflow": "meteor_predict"
+      }
+    ],
+    "operations": {
+      "meteor_mask": {
+        "description": "Paint a frame sky mask or replace a whole group with one shared mask.",
+        "inputs": {
+          "mask": {
+            "frame_id": "id",
+            "scope": "frame or group",
+            "actions": [
+              {
+                "op": "paint",
+                "diameter": 16,
+                "value": false,
+                "points": [
+                  [
+                    10,
+                    10
+                  ]
+                ]
+              }
+            ]
+          }
+        },
+        "generate_example": {
+          "frame_id": "id",
+          "scope": "individual",
+          "generate": true,
+          "threshold": 0.5,
+          "enhance_raw": false
+        },
+        "configs": {},
+        "outputs": {
+          "project": "MeteorProject"
+        },
+        "example": "Use argo plan with inputs.mask. Actions also support invert, undo and redo.",
+        "parameters": {}
+      },
+      "meteor_init": {
+        "description": "Create a single-group offline project with --apply.",
+        "inputs": {
+          "images": "ordered image paths or directory"
+        },
+        "configs": {},
+        "outputs": {
+          "project": "MeteorProject"
+        },
+        "example": "hnw meteor_init ./lights --project night.json --apply",
+        "parameters": {}
+      },
+      "meteor_settings": {
+        "description": "Preview offline project settings. Commit only via argo plan/start with approval.",
+        "inputs": {
+          "settings": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": false,
+            "properties": {
+              "composition": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": false,
+                "properties": {
+                  "background_group_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1
+                  },
+                  "background_frame_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1
+                  },
+                  "source_group_ids": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "uniqueItems": true
+                  },
+                  "source_gains": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "number",
+                      "minimum": 0.01,
+                      "maximum": 100
+                    },
+                    "description": "Replace the whole meteor group to gain map. {} resets all."
+                  },
+                  "show_background": {
+                    "type": "boolean"
+                  },
+                  "show_meteors": {
+                    "type": "boolean"
+                  },
+                  "match_brightness": {
+                    "type": "boolean"
+                  },
+                  "match_color": {
+                    "type": "boolean"
+                  },
+                  "meteor_gain": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 20
+                  },
+                  "exposure_ev": {
+                    "type": "number",
+                    "minimum": -8,
+                    "maximum": 8
+                  },
+                  "panorama_projection": {
+                    "type": "string",
+                    "enum": [
+                      "equidistant",
+                      "circular_fisheye",
+                      "rectilinear",
+                      "stereographic",
+                      "cylindrical",
+                      "equirectangular",
+                      "mercator",
+                      "transverse_cylindrical",
+                      "transverse_equirectangular",
+                      "transverse_mercator"
+                    ]
+                  },
+                  "panorama_orientation": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "minItems": 4,
+                    "maxItems": 4,
+                    "items": {
+                      "type": "number",
+                      "minimum": -1,
+                      "maximum": 1
+                    },
+                    "description": "Unit quaternion [x,y,z,w] or null to reset."
+                  },
+                  "panorama_fov": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "items": {
+                      "type": "number",
+                      "minimum": 5
+                    },
+                    "description": "Full horizontal and vertical degrees. Circular fisheye requires equal spans.",
+                    "limits": {
+                      "equidistant": [
+                        359.9,
+                        359.9
+                      ],
+                      "circular_fisheye": [
+                        359.9,
+                        359.9
+                      ],
+                      "rectilinear": [
+                        150.0,
+                        150.0
+                      ],
+                      "stereographic": [
+                        320.0,
+                        320.0
+                      ],
+                      "cylindrical": [
+                        360.0,
+                        150.0
+                      ],
+                      "equirectangular": [
+                        360.0,
+                        180.0
+                      ],
+                      "mercator": [
+                        360.0,
+                        150.0
+                      ],
+                      "transverse_cylindrical": [
+                        150.0,
+                        360.0
+                      ],
+                      "transverse_equirectangular": [
+                        180.0,
+                        360.0
+                      ],
+                      "transverse_mercator": [
+                        150.0,
+                        360.0
+                      ]
+                    }
+                  }
+                }
+              },
+              "export_settings": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": false,
+                "properties": {
+                  "output_format": {
+                    "type": "string",
+                    "enum": [
+                      "JPEG",
+                      "PNG",
+                      "TIFF"
+                    ]
+                  },
+                  "output_dtype": {
+                    "type": "string",
+                    "by_format": {
+                      "JPEG": [
+                        "uint8"
+                      ],
+                      "PNG": [
+                        "uint8",
+                        "uint16"
+                      ],
+                      "TIFF": [
+                        "uint8",
+                        "uint16",
+                        "uint32",
+                        "float32"
+                      ]
+                    }
+                  },
+                  "develop": {
+                    "type": "boolean"
+                  },
+                  "separate_layers": {
+                    "type": "boolean"
+                  },
+                  "long_edge": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 30000
+                  },
+                  "jpg_quality": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  },
+                  "png_compressing": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9
+                  }
+                }
+              },
+              "alignment_options": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": false,
+                "properties": {
+                  "use_helpers": {
+                    "type": "boolean"
+                  },
+                  "max_gap_frames": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "max_gap_seconds": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "camera_solve_frames": {
+                    "type": "integer",
+                    "minimum": 2
+                  },
+                  "max_nfev": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "optimize_focal": {
+                    "type": "boolean"
+                  },
+                  "optimize_distortion": {
+                    "type": "boolean"
+                  },
+                  "optimize_principal_point": {
+                    "type": "boolean"
+                  },
+                  "wcs_mode": {
+                    "type": "string",
+                    "enum": [
+                      "off",
+                      "header",
+                      "offline"
+                    ],
+                    "description": "WCS assists star identification only. Each image pair still needs verification. Geometry, lens fitting and resampling use the existing pipeline."
+                  },
+                  "wcs_stars_per_region": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 18
+                  },
+                  "wcs_timeout_s": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 300
+                  },
+                  "wcs_solve_frames": {
+                    "type": "integer",
+                    "minimum": -1,
+                    "maximum": 256,
+                    "default": 0,
+                    "description": "Offline attempts per group. 0 selects up to 32, 1–256 sets a limit, -1 tries every eligible unsolved frame and can be slow."
+                  }
+                }
+              },
+              "extraction_input_transfer": {
+                "type": "string",
+                "enum": [
+                  "srgb",
+                  "linear"
+                ]
+              },
+              "group": {
+                "type": "object",
+                "minProperties": 2,
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "camera_profile_id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "new_profile_name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "rename_profile": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "lens": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "minProperties": 1,
+                    "additionalProperties": false,
+                    "properties": {
+                      "focal_length_mm": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "crop_factor": {
+                        "type": "number",
+                        "minimum": 0.1
+                      },
+                      "lens_type": {
+                        "type": "string",
+                        "enum": [
+                          "perspective",
+                          "fisheye"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "focal_length_mm",
+                      "crop_factor",
+                      "lens_type"
+                    ],
+                    "description": "Replace shared lens for all groups using this profile. Null restores automatic."
+                  },
+                  "white_balance": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "minItems": 4,
+                    "maxItems": 4,
+                    "items": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "description": "Four RGBG gains. Null restores default."
+                  },
+                  "sample_neutral": {
+                    "type": "object",
+                    "minProperties": 1,
+                    "additionalProperties": false,
+                    "properties": {
+                      "frame_id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "xywh": {
+                        "type": "array",
+                        "minItems": 4,
+                        "maxItems": 4,
+                        "items": {
+                          "type": "number"
+                        }
+                      }
+                    },
+                    "required": [
+                      "frame_id",
+                      "xywh"
+                    ],
+                    "description": "Oriented full-resolution RAW pixels. Cannot combine with white_balance."
+                  },
+                  "solver_options": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "minProperties": 1,
+                    "additionalProperties": false,
+                    "properties": {
+                      "use_helpers": {
+                        "type": "boolean"
+                      },
+                      "max_gap_frames": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "max_gap_seconds": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "camera_solve_frames": {
+                        "type": "integer",
+                        "minimum": 2
+                      },
+                      "max_nfev": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "optimize_focal": {
+                        "type": "boolean"
+                      },
+                      "optimize_distortion": {
+                        "type": "boolean"
+                      },
+                      "optimize_principal_point": {
+                        "type": "boolean"
+                      },
+                      "wcs_mode": {
+                        "type": "string",
+                        "enum": [
+                          "off",
+                          "header",
+                          "offline"
+                        ],
+                        "description": "WCS assists star identification only. Each image pair still needs verification. Geometry, lens fitting and resampling use the existing pipeline."
+                      },
+                      "wcs_stars_per_region": {
+                        "type": "integer",
+                        "minimum": 2,
+                        "maximum": 18
+                      },
+                      "wcs_timeout_s": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 300
+                      },
+                      "wcs_solve_frames": {
+                        "type": "integer",
+                        "minimum": -1,
+                        "maximum": 256,
+                        "default": 0,
+                        "description": "Offline attempts per group. 0 selects up to 32, 1–256 sets a limit, -1 tries every eligible unsolved frame and can be slow."
+                      }
+                    },
+                    "description": "Null inherits defaults. Panorama only accepts max_nfev, optimize_* and wcs_* fields."
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "description": "Use one profile action per request. Create a profile to detach from shared lens edits."
+              }
+            }
+          }
+        },
+        "configs": {},
+        "outputs": {
+          "project": "MeteorProject"
+        },
+        "example": "hnw argo capabilities --operation meteor_settings",
+        "parameters": {}
+      },
+      "meteor_materials": {
+        "description": "One approved material edit on a saved project. Never deletes original files.",
+        "inputs": {
+          "edit": {
+            "action": "create_group",
+            "name": "night",
+            "role": "meteor"
+          }
+        },
+        "configs": {},
+        "outputs": {
+          "project": "MeteorProject"
+        },
+        "actions": {
+          "create_group": [
+            "name"
+          ],
+          "rename_group": [
+            "group_id",
+            "name"
+          ],
+          "delete_group": [
+            "group_id"
+          ],
+          "reorder_groups": [
+            "group_ids"
+          ],
+          "add": [
+            "group_id",
+            "images"
+          ],
+          "remove": [
+            "group_id",
+            "frame_ids"
+          ],
+          "reorder": [
+            "group_id",
+            "frame_ids"
+          ],
+          "move": [
+            "group_id",
+            "frame_ids",
+            "target_group_id"
+          ],
+          "relink": [
+            "frame_id",
+            "path"
+          ]
+        },
+        "example": "hnw meteor_materials --project night.json --input edit=@edit.json --plan",
+        "parameters": {}
+      },
+      "meteor_inter_group": {
+        "description": "Manual control points, solve or refresh photometry via argo plan/start.",
+        "inputs": {
+          "task": {
+            "type": "object",
+            "oneOf": [
+              {
+                "required": [
+                  "action",
+                  "frame_ids",
+                  "points"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "action": {
+                    "const": "manual"
+                  },
+                  "link_id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "frame_ids": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "items": {
+                      "type": "string"
+                    },
+                    "uniqueItems": true
+                  },
+                  "points": {
+                    "type": "array",
+                    "minItems": 4,
+                    "items": {
+                      "type": "array",
+                      "minItems": 2,
+                      "maxItems": 2,
+                      "items": {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "items": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      }
+                    }
+                  }
+                },
+                "description": "Full solve-grid [[x1,y1],[x2,y2]] pairs. Supply link_id to replace the entire point list."
+              },
+              {
+                "required": [
+                  "action"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "action": {
+                    "enum": [
+                      "solve",
+                      "photometry"
+                    ]
+                  },
+                  "star_detection_mode": {
+                    "enum": [
+                      "auto",
+                      "native_relaxed",
+                      "contour"
+                    ]
+                  }
+                },
+                "description": "Solve current groups or refresh photometry on existing poses. Runs after approval."
+              }
+            ]
+          }
+        },
+        "configs": {},
+        "outputs": {
+          "project": "MeteorProject"
+        },
+        "example": "hnw argo capabilities --operation meteor_inter_group",
+        "parameters": {}
+      },
+      "meteor_copy": {
+        "description": "Copy a saved project to a new JSON via argo plan/start. Existing files are linked by reference.",
+        "inputs": {
+          "sources": [
+            {
+              "project": "other.json",
+              "expected_revision": "REV"
+            }
+          ],
+          "versions": {}
+        },
+        "configs": {},
+        "outputs": {
+          "output": "New project JSON under project-root"
+        },
+        "example": "Omit sources for save-as. For group ID conflicts set versions[group_id] to 0 for base, 1 for first source.",
+        "parameters": {}
+      },
+      "meteor_status": {
+        "description": "List groups, candidates, missing sources and review queue.",
+        "inputs": {},
+        "configs": {},
+        "outputs": {
+          "output": "status and candidate records"
+        },
+        "example": "hnw meteor_status --project night.json --json",
+        "parameters": {}
+      },
+      "meteor_review": {
+        "description": "Edit candidates and thresholds, confirm frames, or restore a previous review.",
+        "inputs": {
+          "decisions": {
+            "keep": [],
+            "reject": [],
+            "confirm": []
+          }
+        },
+        "configs": {},
+        "outputs": {
+          "output": "review summary"
+        },
+        "example": "hnw meteor_review --project night.json --input decisions=@decisions.json --apply",
+        "parameters": {},
+        "decision_fields": {
+          "keep": [
+            "auto_candidate_id"
+          ],
+          "reject": [
+            "auto_candidate_id"
+          ],
+          "confirm": [
+            "frame_id"
+          ],
+          "delete": [
+            "candidate_id"
+          ],
+          "clear": [
+            "auto_candidate_id"
+          ],
+          "add": [
+            {
+              "frame_id": "id",
+              "xywh": [
+                "x",
+                "y",
+                "width",
+                "height"
+              ]
+            }
+          ],
+          "redraw": [
+            {
+              "candidate_id": "id",
+              "xywh": [
+                "x",
+                "y",
+                "width",
+                "height"
+              ]
+            }
+          ],
+          "move": [
+            {
+              "candidate_id": "id",
+              "dx": "number",
+              "dy": "number"
+            }
+          ],
+          "thresholds": [
+            {
+              "value": "0..1"
+            },
+            {
+              "group_id": "id",
+              "value": "0..1 or null to inherit"
+            }
+          ],
+          "undo_job_id": "sole field, successful review job on current revision"
+        }
+      },
+      "meteor_composition": {
+        "description": "Render linear background and foreground layers at native or reduced resolution.",
+        "inputs": {
+          "foregrounds": "meteor.foregrounds.v1"
+        },
+        "configs": {
+          "background": "",
+          "long_edge": 0
+        },
+        "outputs": {
+          "output": "new directory with composition layers and manifest.json"
+        },
+        "example": "hnw meteor_composition --input foregrounds=@rois/foregrounds.json --output layers",
+        "parameters": {
+          "background": {
+            "type": "str",
+            "modes": [
+              "artifacts",
+              "project"
+            ],
+            "artifact_default": ""
+          },
+          "long_edge": {
+            "minimum": 0,
+            "zero": "native",
+            "type": "int",
+            "modes": [
+              "artifacts",
+              "project"
+            ],
+            "artifact_default": 0,
+            "maximum": 30000,
+            "project_default": 0,
+            "upscale": false
+          }
+        }
+      },
+      "meteor_export": {
+        "description": "Encode completed composition layers without repeating projection.",
+        "inputs": {
+          "composition": "meteor.composition.v1"
+        },
+        "configs": {
+          "output_dtype": "",
+          "develop": true,
+          "separate_layers": false,
+          "jpg_quality": 85,
+          "png_compressing": 7,
+          "long_edge": 0,
+          "output_format": "TIFF"
+        },
+        "outputs": {
+          "output": "TIFF, PNG or JPEG, inferred from extension"
+        },
+        "example": "hnw meteor_export --input composition=@layers/manifest.json --output final.tif",
+        "parameters": {
+          "output_dtype": {
+            "by_format": {
+              "JPEG": [
+                "uint8"
+              ],
+              "PNG": [
+                "uint8",
+                "uint16"
+              ],
+              "TIFF": [
+                "uint8",
+                "uint16",
+                "uint32",
+                "float32"
+              ]
+            },
+            "type": "str",
+            "modes": [
+              "artifacts",
+              "project"
+            ],
+            "artifact_default": "",
+            "project_default": "status.export_settings.output_dtype"
+          },
+          "develop": {
+            "type": "bool",
+            "modes": [
+              "artifacts",
+              "project"
+            ],
+            "artifact_default": true,
+            "project_default": "status.export_settings.develop"
+          },
+          "separate_layers": {
+            "type": "bool",
+            "modes": [
+              "artifacts",
+              "project"
+            ],
+            "artifact_default": false,
+            "project_default": "status.export_settings.separate_layers"
+          },
+          "jpg_quality": {
+            "minimum": 1,
+            "maximum": 100,
+            "type": "int",
+            "modes": [
+              "artifacts",
+              "project"
+            ],
+            "artifact_default": 85,
+            "project_default": "status.export_settings.jpg_quality"
+          },
+          "png_compressing": {
+            "minimum": 0,
+            "maximum": 9,
+            "type": "int",
+            "modes": [
+              "artifacts",
+              "project"
+            ],
+            "artifact_default": 7,
+            "project_default": "status.export_settings.png_compressing"
+          },
+          "long_edge": {
+            "minimum": 0,
+            "zero": "native",
+            "type": "int",
+            "modes": [
+              "project"
+            ],
+            "project_default": "status.export_settings.long_edge",
+            "maximum": 30000
+          },
+          "output_format": {
+            "enum": [
+              "JPEG",
+              "PNG",
+              "TIFF"
+            ],
+            "type": "str",
+            "modes": [
+              "project"
+            ],
+            "project_default": "status.export_settings.output_format"
+          }
+        }
+      },
+      "meteor_alpha": {
+        "description": "Paint standalone foreground ROI alpha using ROI-local pixels. No project edits.",
+        "inputs": {
+          "foregrounds": "meteor.foregrounds.v1",
+          "edits": [
+            {
+              "candidate_id": "id",
+              "actions": [
+                {
+                  "op": "paint",
+                  "value": 0.5,
+                  "hardness": 0.8,
+                  "points": [
+                    [
+                      5,
+                      6
+                    ]
+                  ],
+                  "diameter": 8
+                }
+              ]
+            }
+          ]
+        },
+        "actions": [
+          "paint",
+          "undo",
+          "redo",
+          "invert",
+          "restore (sole action)"
+        ],
+        "configs": {},
+        "outputs": {
+          "output": "New folder with foregrounds.json, updated NPZs and 16-bit alpha PNGs"
+        },
+        "example": "hnw meteor_alpha --input foregrounds=@rois/foregrounds.json --input edits=@edits.json --output edit",
+        "parameters": {}
+      },
+      "meteor_extraction": {
+        "description": "Extract selected regions from a detection batch and matching alignment.",
+        "inputs": {
+          "detections": "meteor.detections.v1",
+          "geometry": "meteor.geometry.v1"
+        },
+        "external_detections": {
+          "frames": "Copy geometry.frames unchanged, including order and metadata.",
+          "xywh": "Top-left x, y, width, height in original image pixels.",
+          "example": {
+            "format": "meteor.detections.v1",
+            "frames": [
+              {
+                "id": "frame-0",
+                "path": "0.png",
+                "width": 128,
+                "height": 96
+              }
+            ],
+            "candidates": [
+              {
+                "frame_id": "frame-0",
+                "id": "ext-0",
+                "confidence": 1.0,
+                "xywh": [
+                  40,
+                  40,
+                  20,
+                  4
+                ]
+              }
+            ],
+            "errors": {}
+          }
+        },
+        "configs": {
+          "min_score": 0.0,
+          "input_transfer": "srgb"
+        },
+        "outputs": {
+          "output": "new directory containing foregrounds.json and NPZ artifacts"
+        },
+        "example": "hnw meteor_extraction --input detections=@detections.json --input geometry=@geometry.json --output rois",
+        "parameters": {
+          "min_score": {
+            "minimum": 0,
+            "maximum": 1,
+            "type": "float",
+            "modes": [
+              "artifacts"
+            ],
+            "artifact_default": 0.0
+          },
+          "input_transfer": {
+            "enum": [
+              "srgb",
+              "linear"
+            ],
+            "type": "str",
+            "modes": [
+              "artifacts"
+            ],
+            "artifact_default": "srgb"
+          }
+        }
+      },
+      "meteor_alignment": {
+        "description": "Solve one camera group in shooting order. Rotations map reference rays to frame rays.",
+        "inputs": {
+          "images": "ordered image paths or directory"
+        },
+        "configs": {
+          "focal_length_mm": 0.0,
+          "crop_factor": 1.0,
+          "lens_type": "auto",
+          "use_helpers": true,
+          "max_gap_frames": 30,
+          "max_gap_seconds": 120.0,
+          "camera_solve_frames": 32,
+          "max_nfev": 2000,
+          "optimize_focal": true,
+          "optimize_distortion": true,
+          "optimize_principal_point": true,
+          "wcs_mode": "off",
+          "wcs_stars_per_region": 9,
+          "wcs_timeout_s": 30,
+          "wcs_solve_frames": 0
+        },
+        "outputs": {
+          "output": "meteor.geometry.v1 (frames, camera, rotations, errors, reference, options)",
+          "report": "With --output: camera_solve_mode, camera_fallback_reason and counts"
+        },
+        "example": "hnw meteor_alignment --input images=@images.json --output geometry.json",
+        "parameters": {
+          "focal_length_mm": {
+            "minimum": 0,
+            "zero": "auto",
+            "type": "float",
+            "modes": [
+              "artifacts"
+            ],
+            "artifact_default": 0.0
+          },
+          "crop_factor": {
+            "exclusiveMinimum": 0,
+            "type": "float",
+            "modes": [
+              "artifacts"
+            ],
+            "artifact_default": 1.0
+          },
+          "lens_type": {
+            "enum": [
+              "auto",
+              "perspective",
+              "fisheye"
+            ],
+            "type": "str",
+            "modes": [
+              "artifacts"
+            ],
+            "artifact_default": "auto"
+          },
+          "use_helpers": {
+            "type": "bool",
+            "modes": [
+              "artifacts"
+            ],
+            "artifact_default": true
+          },
+          "max_gap_frames": {
+            "minimum": 1,
+            "type": "int",
+            "modes": [
+              "artifacts"
+            ],
+            "artifact_default": 30
+          },
+          "max_gap_seconds": {
+            "exclusiveMinimum": 0,
+            "type": "float",
+            "modes": [
+              "artifacts"
+            ],
+            "artifact_default": 120.0
+          },
+          "camera_solve_frames": {
+            "minimum": 2,
+            "type": "int",
+            "modes": [
+              "artifacts"
+            ],
+            "artifact_default": 32
+          },
+          "max_nfev": {
+            "minimum": 1,
+            "type": "int",
+            "modes": [
+              "artifacts"
+            ],
+            "artifact_default": 2000
+          },
+          "optimize_focal": {
+            "type": "bool",
+            "modes": [
+              "artifacts"
+            ],
+            "artifact_default": true
+          },
+          "optimize_distortion": {
+            "type": "bool",
+            "modes": [
+              "artifacts"
+            ],
+            "artifact_default": true
+          },
+          "optimize_principal_point": {
+            "type": "bool",
+            "modes": [
+              "artifacts"
+            ],
+            "artifact_default": true
+          },
+          "wcs_mode": {
+            "type": "str",
+            "enum": [
+              "off",
+              "header",
+              "offline"
+            ],
+            "description": "WCS assists star identification only. Each image pair still needs verification. Geometry, lens fitting and resampling use the existing pipeline.",
+            "modes": [
+              "artifacts"
+            ],
+            "artifact_default": "off"
+          },
+          "wcs_stars_per_region": {
+            "type": "int",
+            "minimum": 2,
+            "maximum": 18,
+            "modes": [
+              "artifacts"
+            ],
+            "artifact_default": 9
+          },
+          "wcs_timeout_s": {
+            "type": "int",
+            "minimum": 1,
+            "maximum": 300,
+            "modes": [
+              "artifacts"
+            ],
+            "artifact_default": 30
+          },
+          "wcs_solve_frames": {
+            "type": "int",
+            "minimum": -1,
+            "maximum": 256,
+            "default": 0,
+            "description": "Offline attempts per group. 0 selects up to 32, 1–256 sets a limit, -1 tries every eligible unsolved frame and can be slow.",
+            "modes": [
+              "artifacts"
+            ],
+            "artifact_default": 0
+          }
+        }
+      },
+      "meteor_detection": {
+        "description": "Detect meteors in shooting order, including temporal filtering.",
+        "inputs": {
+          "images": "ordered image paths or directory"
+        },
+        "configs": {
+          "pos_thre": 0.25,
+          "use_classifier": false,
+          "enhance_raw": false,
+          "concurrency": 4,
+          "pixel_support": true,
+          "temporal_filter": true,
+          "objectness_thre": 0.25,
+          "nms_thre": 0.45,
+          "nms": true,
+          "hw_tolerance": 0.2,
+          "multiscale_pred": 2,
+          "multiscale_partition": 2,
+          "resize_interpolation": "auto"
+        },
+        "outputs": {
+          "output": "meteor.detections.v1 (frames, candidates, errors)"
+        },
+        "example": "hnw meteor_detection --input images=@images.json --output detections.json",
+        "parameters": {
+          "pos_thre": {
+            "minimum": 0,
+            "maximum": 1,
+            "type": "float",
+            "modes": [
+              "artifacts",
+              "project"
+            ],
+            "artifact_default": 0.25
+          },
+          "use_classifier": {
+            "type": "bool",
+            "modes": [
+              "artifacts",
+              "project"
+            ],
+            "artifact_default": false
+          },
+          "enhance_raw": {
+            "type": "bool",
+            "modes": [
+              "artifacts",
+              "project"
+            ],
+            "artifact_default": false
+          },
+          "concurrency": {
+            "minimum": 1,
+            "type": "int",
+            "modes": [
+              "artifacts",
+              "project"
+            ],
+            "artifact_default": 4
+          },
+          "pixel_support": {
+            "type": "bool",
+            "modes": [
+              "artifacts",
+              "project"
+            ],
+            "artifact_default": true
+          },
+          "temporal_filter": {
+            "type": "bool",
+            "modes": [
+              "artifacts",
+              "project"
+            ],
+            "artifact_default": true
+          },
+          "objectness_thre": {
+            "minimum": 0,
+            "maximum": 1,
+            "type": "float",
+            "modes": [
+              "artifacts",
+              "project"
+            ],
+            "artifact_default": 0.25
+          },
+          "nms_thre": {
+            "minimum": 0,
+            "maximum": 1,
+            "type": "float",
+            "modes": [
+              "artifacts",
+              "project"
+            ],
+            "artifact_default": 0.45
+          },
+          "nms": {
+            "type": "bool",
+            "modes": [
+              "artifacts",
+              "project"
+            ],
+            "artifact_default": true
+          },
+          "hw_tolerance": {
+            "minimum": 0,
+            "maximum": 1,
+            "type": "float",
+            "modes": [
+              "artifacts",
+              "project"
+            ],
+            "artifact_default": 0.2
+          },
+          "multiscale_pred": {
+            "minimum": 0,
+            "maximum": 3,
+            "type": "int",
+            "modes": [
+              "artifacts",
+              "project"
+            ],
+            "artifact_default": 2
+          },
+          "multiscale_partition": {
+            "minimum": 2,
+            "maximum": 4,
+            "type": "int",
+            "modes": [
+              "artifacts",
+              "project"
+            ],
+            "artifact_default": 2
+          },
+          "resize_interpolation": {
+            "enum": [
+              "auto",
+              "area",
+              "bicubic",
+              "linear"
+            ],
+            "type": "str",
+            "modes": [
+              "artifacts",
+              "project"
+            ],
+            "artifact_default": "auto"
+          }
+        }
+      }
+    },
+    "group_operations": [
+      "meteor_alignment",
+      "meteor_composition",
+      "meteor_detection",
+      "meteor_extraction"
+    ],
+    "project_only": [
+      "meteor_copy",
+      "meteor_init",
+      "meteor_inter_group",
+      "meteor_mask",
+      "meteor_materials",
+      "meteor_review",
+      "meteor_settings",
+      "meteor_status"
+    ],
+    "review": {
+      "read_only": true,
+      "pixels_inspected": false,
+      "default_margin": 0.05
+    },
+    "frames": {
+      "read_only": true,
+      "issues": [
+        "missing",
+        "failed",
+        "not_run",
+        "zero_auto",
+        "zero_candidates",
+        "suppressed",
+        "all_rejected",
+        "has_candidates",
+        "manual",
+        "explicit",
+        "redrawn",
+        "pending",
+        "needs_review",
+        "confirmed",
+        "panorama"
+      ],
+      "pixels_inspected": false,
+      "preview_region": "frame_id and integer [x, y, width, height] in source pixels"
+    },
+    "max_page_size": 100,
+    "max_preview_edge": 2048
+  },
+  "warnings": [],
+  "error": null,
+  "next": []
+}

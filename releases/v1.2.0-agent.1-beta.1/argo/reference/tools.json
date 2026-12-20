@@ -1,0 +1,410 @@
+{
+  "argo_evaluate": {
+    "properties": {
+      "project": {
+        "type": "string"
+      },
+      "revision": {
+        "type": "string"
+      },
+      "request": {
+        "additionalProperties": true,
+        "type": "object"
+      }
+    },
+    "required": [
+      "project",
+      "revision",
+      "request"
+    ],
+    "type": "object"
+  },
+  "argo_capabilities": {
+    "properties": {
+      "operation": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      }
+    },
+    "type": "object"
+  },
+  "argo_status": {
+    "properties": {
+      "project": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "project"
+    ],
+    "type": "object"
+  },
+  "argo_frames": {
+    "properties": {
+      "project": {
+        "type": "string"
+      },
+      "revision": {
+        "type": "string"
+      },
+      "group_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "status": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "issue": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "cursor": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "limit": {
+        "default": 20,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "project",
+      "revision"
+    ],
+    "type": "object"
+  },
+  "argo_candidates": {
+    "properties": {
+      "project": {
+        "type": "string"
+      },
+      "revision": {
+        "type": "string"
+      },
+      "group_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "status": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "cursor": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "limit": {
+        "default": 20,
+        "type": "integer"
+      },
+      "suppressed": {
+        "default": false,
+        "type": "boolean"
+      },
+      "frame_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      }
+    },
+    "required": [
+      "project",
+      "revision"
+    ],
+    "type": "object"
+  },
+  "argo_review": {
+    "properties": {
+      "project": {
+        "type": "string"
+      },
+      "revision": {
+        "type": "string"
+      },
+      "group_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "status": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "cursor": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "limit": {
+        "default": 20,
+        "type": "integer"
+      },
+      "margin": {
+        "default": 0.05,
+        "type": "number"
+      },
+      "suppressed": {
+        "default": false,
+        "type": "boolean"
+      },
+      "frame_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      }
+    },
+    "required": [
+      "project",
+      "revision"
+    ],
+    "type": "object"
+  },
+  "argo_preview": {
+    "properties": {
+      "project": {
+        "type": "string"
+      },
+      "revision": {
+        "type": "string"
+      },
+      "frame_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "candidate_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "max_edge": {
+        "default": 1024,
+        "type": "integer"
+      },
+      "neighbors": {
+        "default": false,
+        "type": "boolean"
+      },
+      "observation_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "region": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "mask_overlay": {
+        "default": false,
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "project",
+      "revision"
+    ],
+    "type": "object"
+  },
+  "argo_plan": {
+    "properties": {
+      "request": {
+        "additionalProperties": true,
+        "type": "object"
+      }
+    },
+    "required": [
+      "request"
+    ],
+    "type": "object"
+  },
+  "argo_list_jobs": {
+    "properties": {
+      "limit": {
+        "default": 20,
+        "type": "integer"
+      }
+    },
+    "type": "object"
+  },
+  "argo_job_events": {
+    "properties": {
+      "job_id": {
+        "type": "string"
+      },
+      "cursor": {
+        "default": 0,
+        "type": "integer"
+      },
+      "limit": {
+        "default": 50,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "job_id"
+    ],
+    "type": "object"
+  },
+  "argo_get_job": {
+    "properties": {
+      "job_id": {
+        "type": "string"
+      },
+      "wait_s": {
+        "default": 0,
+        "type": "number"
+      }
+    },
+    "required": [
+      "job_id"
+    ],
+    "type": "object"
+  },
+  "argo_start": {
+    "properties": {
+      "request": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "plan_id": {
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "request",
+      "plan_id",
+      "request_id"
+    ],
+    "type": "object"
+  },
+  "argo_cancel_job": {
+    "properties": {
+      "job_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "job_id"
+    ],
+    "type": "object"
+  }
+}

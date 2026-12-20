@@ -1,0 +1,160 @@
+{
+  "revision": "91507fb6a11415305fe4d034c5c938ea3420f6898ae4e34887996678d70d7303",
+  "images": [
+    {
+      "frame_id": "f1",
+      "offset": 0,
+      "kind": "frame",
+      "origin": [
+        0,
+        0
+      ],
+      "source_size": [
+        384,
+        256
+      ],
+      "candidate_id": "bright",
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "size": [
+        384,
+        256
+      ],
+      "mask_overlay": false,
+      "mime_type": "image/jpeg"
+    },
+    {
+      "frame_id": "f1",
+      "offset": 0,
+      "kind": "crop",
+      "origin": [
+        88,
+        48
+      ],
+      "source_size": [
+        204,
+        115
+      ],
+      "candidate_id": "bright",
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "size": [
+        204,
+        115
+      ],
+      "mask_overlay": false,
+      "mime_type": "image/jpeg"
+    },
+    {
+      "frame_id": "f0",
+      "offset": -1,
+      "kind": "frame",
+      "origin": [
+        0,
+        0
+      ],
+      "source_size": [
+        384,
+        256
+      ],
+      "candidate_id": null,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "size": [
+        384,
+        256
+      ],
+      "mask_overlay": false,
+      "mime_type": "image/jpeg"
+    },
+    {
+      "frame_id": "f0",
+      "offset": -1,
+      "kind": "crop",
+      "origin": [
+        88,
+        48
+      ],
+      "source_size": [
+        204,
+        115
+      ],
+      "candidate_id": null,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "size": [
+        204,
+        115
+      ],
+      "mask_overlay": false,
+      "mime_type": "image/jpeg"
+    },
+    {
+      "frame_id": "f2",
+      "offset": 1,
+      "kind": "frame",
+      "origin": [
+        0,
+        0
+      ],
+      "source_size": [
+        384,
+        256
+      ],
+      "candidate_id": null,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "size": [
+        384,
+        256
+      ],
+      "mask_overlay": false,
+      "mime_type": "image/jpeg"
+    },
+    {
+      "frame_id": "f2",
+      "offset": 1,
+      "kind": "crop",
+      "origin": [
+        88,
+        48
+      ],
+      "source_size": [
+        204,
+        115
+      ],
+      "candidate_id": null,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "size": [
+        204,
+        115
+      ],
+      "mask_overlay": false,
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "evidence": {
+    "sky_fraction": null,
+    "xywh": [
+      139,
+      99,
+      102,
+      13
+    ],
+    "mask_available": false
+  },
+  "unavailable_offsets": []
+}

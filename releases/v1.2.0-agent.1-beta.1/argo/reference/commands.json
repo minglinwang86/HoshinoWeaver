@@ -1,0 +1,1165 @@
+{
+  "schema_version": "1",
+  "command": "commands",
+  "ok": true,
+  "data": {
+    "product": "argo",
+    "prefix": [
+      "launcher.py",
+      "argo"
+    ],
+    "commands": {
+      "commands": {
+        "arguments": [],
+        "exclusive": [],
+        "description": null
+      },
+      "capabilities": {
+        "arguments": [
+          {
+            "name": "operation",
+            "flags": [
+              "--operation"
+            ],
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "allow_root",
+            "flags": [
+              "--allow-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "output_root",
+            "flags": [
+              "--output-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "project_root",
+            "flags": [
+              "--project-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "approve_plan",
+            "flags": [
+              "--approve-plan"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          }
+        ],
+        "exclusive": [],
+        "description": null
+      },
+      "evaluate": {
+        "arguments": [
+          {
+            "name": "project",
+            "flags": [
+              "--project"
+            ],
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "revision",
+            "flags": [
+              "--revision"
+            ],
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "request",
+            "flags": [
+              "--request"
+            ],
+            "required": true,
+            "type": "string",
+            "help": "Labels by frame ID and optional iou as JSON, @file.json or stdin (- or @-)"
+          },
+          {
+            "name": "allow_root",
+            "flags": [
+              "--allow-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "output_root",
+            "flags": [
+              "--output-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "project_root",
+            "flags": [
+              "--project-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "approve_plan",
+            "flags": [
+              "--approve-plan"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          }
+        ],
+        "exclusive": [],
+        "description": null
+      },
+      "status": {
+        "arguments": [
+          {
+            "name": "project",
+            "flags": [
+              "--project"
+            ],
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "allow_root",
+            "flags": [
+              "--allow-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "output_root",
+            "flags": [
+              "--output-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "project_root",
+            "flags": [
+              "--project-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "approve_plan",
+            "flags": [
+              "--approve-plan"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          }
+        ],
+        "exclusive": [],
+        "description": null
+      },
+      "candidates": {
+        "arguments": [
+          {
+            "name": "project",
+            "flags": [
+              "--project"
+            ],
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "revision",
+            "flags": [
+              "--revision"
+            ],
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "suppressed",
+            "flags": [
+              "--suppressed"
+            ],
+            "required": false,
+            "type": "boolean",
+            "default": false
+          },
+          {
+            "name": "frame_id",
+            "flags": [
+              "--frame-id"
+            ],
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "group_id",
+            "flags": [
+              "--group-id"
+            ],
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "cursor",
+            "flags": [
+              "--cursor"
+            ],
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "status",
+            "flags": [
+              "--status"
+            ],
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "limit",
+            "flags": [
+              "--limit"
+            ],
+            "required": false,
+            "type": "integer",
+            "default": 20
+          },
+          {
+            "name": "allow_root",
+            "flags": [
+              "--allow-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "output_root",
+            "flags": [
+              "--output-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "project_root",
+            "flags": [
+              "--project-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "approve_plan",
+            "flags": [
+              "--approve-plan"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          }
+        ],
+        "exclusive": [],
+        "description": null
+      },
+      "review": {
+        "arguments": [
+          {
+            "name": "project",
+            "flags": [
+              "--project"
+            ],
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "revision",
+            "flags": [
+              "--revision"
+            ],
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "margin",
+            "flags": [
+              "--margin"
+            ],
+            "required": false,
+            "type": "number",
+            "default": 0.05
+          },
+          {
+            "name": "suppressed",
+            "flags": [
+              "--suppressed"
+            ],
+            "required": false,
+            "type": "boolean",
+            "default": false
+          },
+          {
+            "name": "frame_id",
+            "flags": [
+              "--frame-id"
+            ],
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "group_id",
+            "flags": [
+              "--group-id"
+            ],
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "cursor",
+            "flags": [
+              "--cursor"
+            ],
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "status",
+            "flags": [
+              "--status"
+            ],
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "limit",
+            "flags": [
+              "--limit"
+            ],
+            "required": false,
+            "type": "integer",
+            "default": 20
+          },
+          {
+            "name": "allow_root",
+            "flags": [
+              "--allow-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "output_root",
+            "flags": [
+              "--output-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "project_root",
+            "flags": [
+              "--project-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "approve_plan",
+            "flags": [
+              "--approve-plan"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          }
+        ],
+        "exclusive": [],
+        "description": null
+      },
+      "frames": {
+        "arguments": [
+          {
+            "name": "project",
+            "flags": [
+              "--project"
+            ],
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "revision",
+            "flags": [
+              "--revision"
+            ],
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "issue",
+            "flags": [
+              "--issue"
+            ],
+            "required": false,
+            "type": "string",
+            "help": "Frame issue, see capabilities.frames.issues"
+          },
+          {
+            "name": "group_id",
+            "flags": [
+              "--group-id"
+            ],
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "cursor",
+            "flags": [
+              "--cursor"
+            ],
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "status",
+            "flags": [
+              "--status"
+            ],
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "limit",
+            "flags": [
+              "--limit"
+            ],
+            "required": false,
+            "type": "integer",
+            "default": 20
+          },
+          {
+            "name": "allow_root",
+            "flags": [
+              "--allow-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "output_root",
+            "flags": [
+              "--output-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "project_root",
+            "flags": [
+              "--project-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "approve_plan",
+            "flags": [
+              "--approve-plan"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          }
+        ],
+        "exclusive": [],
+        "description": null
+      },
+      "preview": {
+        "arguments": [
+          {
+            "name": "project",
+            "flags": [
+              "--project"
+            ],
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "revision",
+            "flags": [
+              "--revision"
+            ],
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "save_dir",
+            "flags": [
+              "--save-dir"
+            ],
+            "required": false,
+            "type": "string",
+            "help": "Save JPEG views and manifest.json in a new directory under --output-root instead of embedding base64"
+          },
+          {
+            "name": "frame_id",
+            "flags": [
+              "--frame-id"
+            ],
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "candidate_id",
+            "flags": [
+              "--candidate-id"
+            ],
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "observation_id",
+            "flags": [
+              "--observation-id"
+            ],
+            "required": false,
+            "type": "string",
+            "help": "Suppressed observation within --frame-id"
+          },
+          {
+            "name": "region",
+            "flags": [
+              "--region"
+            ],
+            "required": false,
+            "type": "integer",
+            "nargs": 4,
+            "metavar": [
+              "X",
+              "Y",
+              "WIDTH",
+              "HEIGHT"
+            ]
+          },
+          {
+            "name": "mask_overlay",
+            "flags": [
+              "--mask-overlay"
+            ],
+            "required": false,
+            "type": "boolean",
+            "default": false
+          },
+          {
+            "name": "neighbors",
+            "flags": [
+              "--neighbors"
+            ],
+            "required": false,
+            "type": "boolean",
+            "default": false
+          },
+          {
+            "name": "max_edge",
+            "flags": [
+              "--max-edge"
+            ],
+            "required": false,
+            "type": "integer",
+            "default": 1024
+          },
+          {
+            "name": "allow_root",
+            "flags": [
+              "--allow-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "output_root",
+            "flags": [
+              "--output-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "project_root",
+            "flags": [
+              "--project-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "approve_plan",
+            "flags": [
+              "--approve-plan"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          }
+        ],
+        "exclusive": [
+          {
+            "required": true,
+            "members": [
+              "frame_id",
+              "candidate_id"
+            ]
+          }
+        ],
+        "description": null
+      },
+      "box": {
+        "arguments": [
+          {
+            "name": "request",
+            "flags": [
+              "--request"
+            ],
+            "required": true,
+            "type": "string",
+            "help": "Argo preview 返回的 JSON，- 表示标准输入"
+          },
+          {
+            "name": "frame_id",
+            "flags": [
+              "--frame-id"
+            ],
+            "required": true,
+            "type": "string",
+            "help": "目标帧 ID，不能选邻帧"
+          },
+          {
+            "name": "view",
+            "flags": [
+              "--view"
+            ],
+            "required": true,
+            "type": "string",
+            "choices": [
+              "frame",
+              "crop"
+            ]
+          },
+          {
+            "name": "xywh",
+            "flags": [
+              "--xywh"
+            ],
+            "required": true,
+            "type": "integer",
+            "nargs": 4,
+            "metavar": [
+              "X",
+              "Y",
+              "W",
+              "H"
+            ],
+            "help": "按预览 JPEG 的实际像素输入左上角和宽高"
+          }
+        ],
+        "exclusive": [],
+        "description": null
+      },
+      "plan": {
+        "arguments": [
+          {
+            "name": "request",
+            "flags": [
+              "--request"
+            ],
+            "required": true,
+            "type": "string",
+            "help": "JSON, @file.json or stdin (- or @-)"
+          },
+          {
+            "name": "allow_root",
+            "flags": [
+              "--allow-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "output_root",
+            "flags": [
+              "--output-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "project_root",
+            "flags": [
+              "--project-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "approve_plan",
+            "flags": [
+              "--approve-plan"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          }
+        ],
+        "exclusive": [],
+        "description": null
+      },
+      "start": {
+        "arguments": [
+          {
+            "name": "request",
+            "flags": [
+              "--request"
+            ],
+            "required": true,
+            "type": "string",
+            "help": "JSON, @file.json or stdin (- or @-)"
+          },
+          {
+            "name": "plan_id",
+            "flags": [
+              "--plan-id"
+            ],
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "request_id",
+            "flags": [
+              "--request-id"
+            ],
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "allow_root",
+            "flags": [
+              "--allow-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "output_root",
+            "flags": [
+              "--output-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "project_root",
+            "flags": [
+              "--project-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "approve_plan",
+            "flags": [
+              "--approve-plan"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          }
+        ],
+        "exclusive": [],
+        "description": null
+      },
+      "jobs list": {
+        "arguments": [
+          {
+            "name": "limit",
+            "flags": [
+              "--limit"
+            ],
+            "required": false,
+            "type": "integer"
+          },
+          {
+            "name": "allow_root",
+            "flags": [
+              "--allow-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "output_root",
+            "flags": [
+              "--output-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "project_root",
+            "flags": [
+              "--project-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "approve_plan",
+            "flags": [
+              "--approve-plan"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          }
+        ],
+        "exclusive": [],
+        "description": null
+      },
+      "jobs events": {
+        "arguments": [
+          {
+            "name": "job_id",
+            "flags": [],
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "cursor",
+            "flags": [
+              "--cursor"
+            ],
+            "required": false,
+            "type": "integer"
+          },
+          {
+            "name": "limit",
+            "flags": [
+              "--limit"
+            ],
+            "required": false,
+            "type": "integer"
+          },
+          {
+            "name": "allow_root",
+            "flags": [
+              "--allow-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "output_root",
+            "flags": [
+              "--output-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "project_root",
+            "flags": [
+              "--project-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "approve_plan",
+            "flags": [
+              "--approve-plan"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          }
+        ],
+        "exclusive": [],
+        "description": null
+      },
+      "jobs status": {
+        "arguments": [
+          {
+            "name": "job_id",
+            "flags": [],
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "wait_s",
+            "flags": [
+              "--wait-s"
+            ],
+            "required": false,
+            "type": "number"
+          },
+          {
+            "name": "allow_root",
+            "flags": [
+              "--allow-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "output_root",
+            "flags": [
+              "--output-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "project_root",
+            "flags": [
+              "--project-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "approve_plan",
+            "flags": [
+              "--approve-plan"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          }
+        ],
+        "exclusive": [],
+        "description": null
+      },
+      "jobs cancel": {
+        "arguments": [
+          {
+            "name": "job_id",
+            "flags": [],
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "wait_s",
+            "flags": [
+              "--wait-s"
+            ],
+            "required": false,
+            "type": "number"
+          },
+          {
+            "name": "allow_root",
+            "flags": [
+              "--allow-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "output_root",
+            "flags": [
+              "--output-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "project_root",
+            "flags": [
+              "--project-root"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          },
+          {
+            "name": "approve_plan",
+            "flags": [
+              "--approve-plan"
+            ],
+            "required": false,
+            "type": "string",
+            "repeatable": true,
+            "default": []
+          }
+        ],
+        "exclusive": [],
+        "description": null
+      }
+    },
+    "discover": {
+      "operations": [
+        "capabilities"
+      ],
+      "operation_inputs": [
+        "capabilities",
+        "--operation",
+        "OPERATION"
+      ],
+      "project": [
+        "status",
+        "--project",
+        "PROJECT"
+      ],
+      "approval": [
+        "先 plan，核对工程版本和影响。写回时由可信端单独提供 --project-root 和 --approve-plan。",
+        "start 使用相同请求、--plan-id 和唯一 --request-id。用 jobs status 检查 applied。"
+      ]
+    },
+    "exit_codes": {
+      "INTERNAL": 1,
+      "USAGE": 2,
+      "UNKNOWN_WORKFLOW": 10,
+      "UNKNOWN_PARAM": 10,
+      "INVALID_VALUE": 10,
+      "MISSING_PARAM": 10,
+      "INVALID_ROUTE": 10,
+      "INPUT_NOT_FOUND": 11,
+      "INPUT_UNREADABLE": 11,
+      "INPUT_EMPTY": 11,
+      "INPUT_INCONSISTENT": 11,
+      "GROUP_REQUIRED": 10,
+      "UNKNOWN_CANDIDATE": 10,
+      "PREFLIGHT_BLOCKED": 12,
+      "REVIEW_REQUIRED": 12,
+      "STALE_ALIGNMENT": 12,
+      "BACKEND_UNAVAILABLE": 14,
+      "PROJECT_CHANGED": 23,
+      "PLAN_STALE": 23,
+      "REQUEST_CONFLICT": 23,
+      "OUTPUT_EXISTS": 13,
+      "OUTPUT_DIR_MISSING": 13,
+      "OUTPUT_IS_INPUT": 13,
+      "PATH_NOT_ALLOWED": 13,
+      "FFMPEG_MISSING": 14,
+      "MODEL_MISSING": 14,
+      "PHOTOSHOP_MISSING": 14,
+      "NODE_FAILED": 20,
+      "TIMEOUT": 21,
+      "BUSY": 22,
+      "CANCELLED": 130
+    },
+    "stdin": [
+      "--request",
+      "-"
+    ],
+    "review_box": {
+      "command": "box",
+      "input": "Argo preview JSON，使用中心帧的原始 JPEG 像素坐标",
+      "output": "原图 xywh、expected_revision、inputs.decisions 草案。不会写入或确认。"
+    }
+  },
+  "warnings": [],
+  "error": null,
+  "next": []
+}

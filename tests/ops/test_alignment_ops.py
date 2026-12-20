@@ -868,3 +868,36 @@ def test_bundle_window_reducers_respect_partial_coverage_mask(
 
     np.testing.assert_array_equal(result[:, 0], 10)
     np.testing.assert_array_equal(result[:, 1:], interior)
+
+
+@pytest.mark.parametrize("source", ["fallback_focal", "fisheye_estimate", "exif", "manual"])
+def test_failed_solve_names_missing_focal_length_only_when_estimated(monkeypatch, source):
+    from hoshicore.component.norma.bundle import BundleAdjustmentError, FocalLengthUnknownError
+    op = BundleAdjustmentOp("bundle")
+    op.length = 2
+    op.display_name = "Bundle"
+    op.tracker = Mock()
+    op.inputs["exifs"] = SimpleNamespace(active=False)
+
+    async def ready(value):
+        return value
+
+    async def run_cpu(function, *args, **kwargs):
+        return function(*args, **kwargs)
+
+    def fail(frames, **kwargs):
+        raise BundleAdjustmentError("parameters reached optimization bounds")
+
+    monkeypatch.setattr(op, "_async_convert_inputs", lambda: {"data": ready(np.zeros((8, 12), np.uint8))})
+    monkeypatch.setattr(op, "_run_cpu", run_cpu)
+    monkeypatch.setattr(bundle_ops.StarDetectionCache, "from_image",
+                        staticmethod(lambda *args, **kwargs: SimpleNamespace(pywt_stars=object())))
+    camera = CameraModel(Intrinsics(20, 36, 24, 12, 8), Distortion())
+    monkeypatch.setattr(bundle_ops, "build_camera_candidate",
+                        lambda *args: SimpleNamespace(camera=camera, init_source=source))
+    monkeypatch.setattr(bundle_ops, "build_bundle_plan", fail)
+    with pytest.raises(BundleAdjustmentError, match="parameters reached optimization bounds") as caught:
+        asyncio.run(op._async_execute({"star_detection_recovery": False}))
+    estimated = source in ("fallback_focal", "fisheye_estimate")
+    assert isinstance(caught.value, FocalLengthUnknownError) is estimated
+    assert ("没有可用的焦距信息" in str(caught.value)) is estimated

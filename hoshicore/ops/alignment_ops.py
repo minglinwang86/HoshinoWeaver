@@ -13,7 +13,8 @@ from typing import Any
 import numpy as np
 from loguru import logger
 
-from ..component.norma.frame_align import (AlignmentError,
+from ..component.norma.frame_align import (ESTIMATED_CAMERA_SOURCES,
+                                           AlignmentError,
                                            CameraInitializationPolicy,
                                            DEFAULT_MATCHING_PATH,
                                            MATCHING_PATH_MEDIAN,
@@ -181,6 +182,12 @@ class StarAlignmentOp(FilterBaseOp):
                 f"(camera source: "
                 f"{getattr(ref_candidate, 'init_source', 'unknown')}); set "
                 f"camera_setup_mode='manual' to use it")
+        if getattr(ref_candidate, "init_source", None) in ESTIMATED_CAMERA_SOURCES:
+            logger.warning(
+                f"{self.name}: no usable focal length in the reference EXIF, starting from an "
+                f"estimated {ref_camera.intrinsics.focal_length_mm:.0f} mm (35 mm equivalent); "
+                f"set camera_setup_mode='manual' with focal_length_mm and crop_factor "
+                f"if frames fail to align")
         if camera_setup_mode == "auto" and requested_lens:
             # auto still resolves the projection family from EXIF only, so an
             # explicitly supplied lens type has no effect (a fisheye would be

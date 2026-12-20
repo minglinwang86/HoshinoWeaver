@@ -1,0 +1,293 @@
+﻿程序,流程或操作,分类,字段,名称,类型,默认值或当前值,选项,最小值,最大值,限制或说明
+HoshinoWeaver,aligned_stack,inputs,fnames,图像文件,#/$defs/images,,,,,同一场景拍摄的序列。直接对齐逐帧独立配准；联合对齐需整段序列由同一相机拍摄。
+HoshinoWeaver,aligned_stack,routes,align_mode,对齐方式,string,"""bundle""","[""simple"", ""bundle""]",,,
+HoshinoWeaver,aligned_stack,routes,stacker,天空叠加算法,string,"""mean""","[""mean"", ""sigma_clip"", ""median"", ""huber_mean"", ""max_mix"", ""max""]",,,
+HoshinoWeaver,aligned_stack,routes,ground_stacker,地面叠加算法,string,"""mean""","[""mean"", ""sigma_clip"", ""median"", ""huber_mean"", ""max_mix"", ""max""]",,,"启用条件 {""key"": ""enable_ground"", ""eq"": true}"
+HoshinoWeaver,aligned_stack,configs,star_detection_mode,星点检测策略,string,"""native_relaxed""","[""auto"", ""native_relaxed"", ""contour""]",,,星点检测策略：auto / native_relaxed / contour
+HoshinoWeaver,aligned_stack,configs,star_detection_recovery,自动恢复变形星点,boolean,true,,,,自动恢复变形星点
+HoshinoWeaver,aligned_stack,configs,wcs_mode,WCS 辅助对齐,string,"""off""","[""off"", ""header"", ""offline""]",,,WCS 只辅助识别和核对星点。每对图像仍需验证星点对应关系。几何求解、镜头模型和重采样沿用原流程。缺解或核验失败时回退常规匹配。离线求解需本机星表。
+HoshinoWeaver,aligned_stack,configs,wcs_stars_per_region,WCS 每区星点上限,integer,9,,2,18,"启用条件 {""key"": ""wcs_mode"", ""neq"": ""off""}。画面分 3×3 区，每区默认 9 颗，最多 18 颗。每帧最多 81 颗，可调至 162 颗。空缺不跨区补足。"
+HoshinoWeaver,aligned_stack,configs,wcs_timeout_s,单帧离线求解时限（秒）,integer,30,,1,300,"启用条件 {""key"": ""wcs_mode"", ""eq"": ""offline""}。达到时限时终止本地求解，退回普通星点匹配。"
+HoshinoWeaver,aligned_stack,configs,wcs_solve_frames,每组离线求解帧数上限,integer,0,,-1,256,"启用条件 {""all"": [{""key"": ""wcs_mode"", ""eq"": ""offline""}, {""key"": ""align_mode"", ""eq"": ""bundle""}]}。0 自动选取最多 32 帧，1 至 256 指定上限，-1 尝试所有符合条件的缺解帧，可能非常耗时。已有解不占名额。"
+HoshinoWeaver,aligned_stack,configs,loader_type,,string,"""img_file_list""",,,,加载器类型：img_file_list / img_array，命令行只用前者
+HoshinoWeaver,aligned_stack,configs,loader_configs,,object,{},,,,加载器附加配置
+HoshinoWeaver,aligned_stack,configs,distortion,,"['array', 'null']",,,,,手动畸变系数列表
+HoshinoWeaver,aligned_stack,configs,remap_map_scale,,number,0.5,,,,重映射网格的分辨率比例，越小越快
+HoshinoWeaver,aligned_stack,configs,int_weight,整数权重,boolean,true,,,,用整数累加权重，精度更好也更快
+HoshinoWeaver,aligned_stack,configs,mask,天空遮罩,"['string', 'null']",,,,,为天空部分施加蒙版，仅允许白色区域参与对齐和叠加。
+HoshinoWeaver,aligned_stack,configs,enable_ground,叠加地面,boolean,true,,,,使用天空遮罩的反向区域叠加地面，并与天空结果重新混合。
+HoshinoWeaver,aligned_stack,configs,exif_reduce_type,,string,"""sum""",,,,EXIF 合并方式，只支持 sum（曝光时间累加）
+HoshinoWeaver,aligned_stack,configs,output_filename,,string,,,,,输出图像路径，扩展名决定格式
+HoshinoWeaver,aligned_stack,configs,output_dtype,输出数据类型,string,"""uint16""","[""uint8"", ""uint16"", ""uint32"", ""float32""]",,,输出位深（uint8 / uint16 / uint32 / float32，JPG 只能 uint8）
+HoshinoWeaver,aligned_stack,configs,jpg_quality,JPG 图像质量,integer,85,,1,100,JPG 质量，范围 1～100
+HoshinoWeaver,aligned_stack,configs,png_compressing,PNG 压缩级别,integer,7,,1,9,PNG 压缩级别，范围 1～9
+HoshinoWeaver,aligned_stack,configs,align_mode.simple.align_base,对齐基准帧,string,,,,,"须先选择相符路线。启用条件 {""key"": ""align_mode"", ""eq"": ""simple""}。对齐的参考图像，可来自序列外部。"
+HoshinoWeaver,aligned_stack,configs,align_mode.simple.align_method,对齐方式,string,"""homography""","[""homography"", ""distortion""]",,,"须先选择相符路线。启用条件 {""key"": ""align_mode"", ""eq"": ""simple""}。透视变换速度快，适合已矫正畸变的图像；畸变校正路径更精确，但需要 EXIF 或手动焦距。"
+HoshinoWeaver,aligned_stack,configs,align_mode.simple.camera_setup_mode,相机信息,string,"""auto""","[""auto"", ""manual"", ""separate""]",,,"须先选择相符路线。启用条件 {""all"": [{""key"": ""align_mode"", ""eq"": ""simple""}, {""key"": ""align_mode.simple.align_method"", ""eq"": ""distortion""}]}。优先使用自动读取；仅在 EXIF 不完整或参考帧、输入帧来自不同镜头时手动展开。"
+HoshinoWeaver,aligned_stack,configs,align_mode.simple.same_camera,,boolean,true,,,,须先选择相符路线。参考帧与输入帧是否同一相机
+HoshinoWeaver,aligned_stack,configs,align_mode.simple.matching_path,,string,"""asterism""",,,,须先选择相符路线。星点匹配路径，默认 asterism
+HoshinoWeaver,aligned_stack,configs,align_mode.simple.guided_refine,,boolean,false,,,,须先选择相符路线。畸变校正路径的二次精化
+HoshinoWeaver,aligned_stack,configs,align_mode.simple.ref_lens_type,参考帧镜头类型,"['string', 'null']",,"[null, ""perspective"", ""fisheye""]",,,"须先选择相符路线。启用条件 {""all"": [{""key"": ""align_mode"", ""eq"": ""simple""}, {""key"": ""align_mode.simple.align_method"", ""eq"": ""distortion""}, {""key"": ""align_mode.simple.camera_setup_mode"", ""eq"": ""separate""}]}。显式指定参考帧投影模型；留空时尝试从参考帧 EXIF 推断。"
+HoshinoWeaver,aligned_stack,configs,align_mode.simple.src_lens_type,输入帧镜头类型,"['string', 'null']",,"[null, ""perspective"", ""fisheye""]",,,"须先选择相符路线。启用条件 {""all"": [{""key"": ""align_mode"", ""eq"": ""simple""}, {""key"": ""align_mode.simple.align_method"", ""eq"": ""distortion""}, {""key"": ""align_mode.simple.camera_setup_mode"", ""eq"": ""separate""}]}。显式指定输入帧投影模型；留空时逐帧从 EXIF 推断。"
+HoshinoWeaver,aligned_stack,configs,align_mode.simple.lens_type,镜头类型,"['string', 'null']",,"[null, ""perspective"", ""fisheye""]",,,"须先选择相符路线。启用条件 {""all"": [{""key"": ""align_mode.simple.camera_setup_mode"", ""eq"": ""manual""}]}。自动时从 EXIF 推断；EXIF 不完整时请明确选择标准镜头或鱼眼。"
+HoshinoWeaver,aligned_stack,configs,align_mode.simple.focal_length_mm,镜头焦距（mm）,"['number', 'null']",,,1,2000,"须先选择相符路线。启用条件 {""all"": [{""key"": ""align_mode.simple.camera_setup_mode"", ""eq"": ""manual""}]}。手动指定模式下使用的实际焦距；该值会覆盖 EXIF 焦距。"
+HoshinoWeaver,aligned_stack,configs,align_mode.simple.crop_factor,传感器裁切系数,number,1.0,,0.5,4.0,"须先选择相符路线。启用条件 {""all"": [{""key"": ""align_mode.simple.camera_setup_mode"", ""eq"": ""manual""}]}。全画幅为 1.0；等效焦距 = 实际焦距 × 裁切系数。"
+HoshinoWeaver,aligned_stack,configs,align_mode.simple.fallback_focal_equiv_mm,,number,20.0,,,,须先选择相符路线。没有 EXIF 焦距时使用的 35mm 等效焦距
+HoshinoWeaver,aligned_stack,configs,align_mode.simple.allow_large_principal_point_offset,中心偏移,boolean,false,,,,须先选择相符路线。允许共享光心在每个图像轴上最多偏移 50%；关闭时默认限制为 5%。仅在已知裁切或明显偏心时开启。
+HoshinoWeaver,aligned_stack,configs,align_mode.bundle.reference_frame_index,参考帧序号,"['integer', 'null']",,,0,,"须先选择相符路线。启用条件 {""key"": ""align_mode"", ""eq"": ""bundle""}。指定从 0 开始计数，序列内部的帧号；所有图像将重映射到该帧。"
+HoshinoWeaver,aligned_stack,configs,align_mode.bundle.camera_setup_mode,焦距信息,string,"""auto""","[""auto"", ""manual""]",,,须先选择相符路线。读取 EXIF 时，信息不完整则使用默认等效焦距；手动指定会覆盖 EXIF 焦距。
+HoshinoWeaver,aligned_stack,configs,align_mode.bundle.lens_type,镜头类型,"['string', 'null']",,"[null, ""perspective"", ""fisheye""]",,,须先选择相符路线。自动时从 EXIF 推断；EXIF 不完整时请明确选择标准镜头或鱼眼。
+HoshinoWeaver,aligned_stack,configs,align_mode.bundle.focal_length_mm,镜头焦距（mm）,"['number', 'null']",,,1,2000,"须先选择相符路线。启用条件 {""all"": [{""key"": ""align_mode.bundle.camera_setup_mode"", ""eq"": ""manual""}]}。手动指定模式下使用的实际焦距；该值会覆盖 EXIF 焦距。"
+HoshinoWeaver,aligned_stack,configs,align_mode.bundle.crop_factor,传感器裁切系数,number,1.0,,0.5,4.0,"须先选择相符路线。启用条件 {""all"": [{""key"": ""align_mode.bundle.camera_setup_mode"", ""eq"": ""manual""}]}。全画幅为 1.0；等效焦距 = 实际焦距 × 裁切系数。"
+HoshinoWeaver,aligned_stack,configs,align_mode.bundle.optimize_focal,联合优化焦距,boolean,true,,,,"须先选择相符路线。启用条件 {""key"": ""align_mode"", ""eq"": ""bundle""}。使用全序列匹配共同优化共享焦距。"
+HoshinoWeaver,aligned_stack,configs,align_mode.bundle.optimize_distortion,联合优化畸变,boolean,true,,,,"须先选择相符路线。启用条件 {""key"": ""align_mode"", ""eq"": ""bundle""}。使用全序列匹配共同优化共享畸变；需要足够的边缘星点覆盖。"
+HoshinoWeaver,aligned_stack,configs,align_mode.bundle.optimize_principal_point,联合优化主点,boolean,true,,,,须先选择相符路线。仅在主点存在明确系统偏差时启用，会提高可观测性要求。
+HoshinoWeaver,aligned_stack,configs,align_mode.bundle.pair_offsets,,array,"[1, 2, 4]",,,,须先选择相符路线。联合对齐时配对的帧间隔
+HoshinoWeaver,aligned_stack,configs,align_mode.bundle.max_pairs_per_edge,,integer,128,,,,须先选择相符路线。每对帧最多使用的星点对数
+HoshinoWeaver,aligned_stack,configs,align_mode.bundle.edge_topology,建边拓扑,string,"""multiscale""","[""dense"", ""multiscale""]",,,须先选择相符路线。稠密：为 pair_offsets 中每个间隔连接全部符合位置的帧对，边数随间隔数线性增长。多尺度：稀疏交错起点的多尺度拓扑，边数恒定在约 2 倍帧数附近，帧数较多时求解显著更快，但长距离约束更稀疏。
+HoshinoWeaver,aligned_stack,configs,align_mode.bundle.max_pair_offset,,"['integer', 'null']",,,,,须先选择相符路线。最大配对帧间隔
+HoshinoWeaver,aligned_stack,configs,align_mode.bundle.fallback_focal_equiv_mm,,number,20.0,,,,须先选择相符路线。没有 EXIF 焦距时使用的 35mm 等效焦距
+HoshinoWeaver,aligned_stack,configs,align_mode.bundle.allow_large_principal_point_offset,中心偏移,boolean,false,,,,须先选择相符路线。允许共享光心在每个图像轴上最多偏移 50%；关闭时默认限制为 5%。仅在已知裁切或明显偏心时开启。
+HoshinoWeaver,aligned_stack,configs,stacker.sigma_clip.rej_high,亮像素排异阈值 (σ),number,3.0,,0,5.0,须先选择相符路线。排除偏亮像素的激进程度。值越小排除越多。推荐 2.5–3.5
+HoshinoWeaver,aligned_stack,configs,stacker.sigma_clip.rej_low,暗像素排异阈值 (σ),number,3.0,,0,5.0,须先选择相符路线。排除偏暗像素的激进程度。值越小排除越多。推荐 2.5–3.5
+HoshinoWeaver,aligned_stack,configs,stacker.sigma_clip.max_iter,最大迭代次数,integer,5,,1,10,须先选择相符路线。迭代剔除的最大轮数。越多越精确但越慢，通常 3–5 次即可
+HoshinoWeaver,aligned_stack,configs,stacker.huber_mean.huber_c,Huber 常数 c,number,1.345,,0.1,5.0,须先选择相符路线。越小对异常像素抑制越强，越大越接近普通均值。推荐 1.0–2.0
+HoshinoWeaver,aligned_stack,configs,stacker.max_mix.rej_high,亮像素排异阈值 (σ),number,3.0,,0,5.0,须先选择相符路线。估算背景时排除偏亮像素的激进程度。值越小排除越多。推荐 2.5–3.5
+HoshinoWeaver,aligned_stack,configs,stacker.max_mix.rej_low,暗像素排异阈值 (σ),number,3.0,,0,5.0,须先选择相符路线。估算背景时排除偏暗像素的激进程度。值越小排除越多。推荐 2.5–3.5
+HoshinoWeaver,aligned_stack,configs,stacker.max_mix.max_iter,最大迭代次数,integer,5,,1,10,须先选择相符路线。估算背景时迭代剔除的最大轮数。越多越精确但越慢，通常 3–5 次即可
+HoshinoWeaver,aligned_stack,configs,stacker.max_mix.minus_only,还原均值亮度,boolean,true,,,,须先选择相符路线。开启后将图像亮度降至均值水平，提升对比度。关闭则仅消除不均匀
+HoshinoWeaver,aligned_stack,configs,ground_stacker.sigma_clip.rej_high,亮像素排异阈值 (σ),number,3.0,,0,5.0,须先选择相符路线。排除偏亮像素的激进程度。值越小排除越多。推荐 2.5–3.5
+HoshinoWeaver,aligned_stack,configs,ground_stacker.sigma_clip.rej_low,暗像素排异阈值 (σ),number,3.0,,0,5.0,须先选择相符路线。排除偏暗像素的激进程度。值越小排除越多。推荐 2.5–3.5
+HoshinoWeaver,aligned_stack,configs,ground_stacker.sigma_clip.max_iter,最大迭代次数,integer,5,,1,10,须先选择相符路线。迭代剔除的最大轮数。越多越精确但越慢，通常 3–5 次即可
+HoshinoWeaver,aligned_stack,configs,ground_stacker.huber_mean.huber_c,Huber 常数 c,number,1.345,,0.1,5.0,须先选择相符路线。越小对异常像素抑制越强，越大越接近普通均值。推荐 1.0–2.0
+HoshinoWeaver,aligned_stack,configs,ground_stacker.max_mix.rej_high,亮像素排异阈值 (σ),number,3.0,,0,5.0,须先选择相符路线。估算背景时排除偏亮像素的激进程度。值越小排除越多。推荐 2.5–3.5
+HoshinoWeaver,aligned_stack,configs,ground_stacker.max_mix.rej_low,暗像素排异阈值 (σ),number,3.0,,0,5.0,须先选择相符路线。估算背景时排除偏暗像素的激进程度。值越小排除越多。推荐 2.5–3.5
+HoshinoWeaver,aligned_stack,configs,ground_stacker.max_mix.max_iter,最大迭代次数,integer,5,,1,10,须先选择相符路线。估算背景时迭代剔除的最大轮数。越多越精确但越慢，通常 3–5 次即可
+HoshinoWeaver,aligned_stack,configs,ground_stacker.max_mix.minus_only,还原均值亮度,boolean,true,,,,须先选择相符路线。开启后将图像亮度降至均值水平，提升对比度。关闭则仅消除不均匀
+HoshinoWeaver,aligned_stack,configs,buffer_mode,中间帧缓冲模式,"['string', 'null']","""memory""","[""memory"", ""disk""]",,,memory=内存缓冲，disk=磁盘缓冲
+HoshinoWeaver,aligned_stack,configs,temp_path,临时文件目录,"['string', 'null']",,,,,磁盘缓冲的临时文件存放路径，留空使用系统默认 (tempfile.gettempdir())
+HoshinoWeaver,aligned_stack,configs,runtime_planner,自动规划分块大小,"['boolean', 'null']",true,,,,根据可用内存、输入尺寸、帧数和算法内存模型自动设置 chunk_rows
+HoshinoWeaver,aligned_stack,configs,ffmpeg_path,FFmpeg 可执行文件,"['string', 'null']",,,,,执行程序路径仅限 CLI 或本地受信设置。用于导出 MP4 视频。留空时自动查找 external/ffmpeg.exe 和 PATH
+HoshinoWeaver,aligned_stack,configs,photoshop_path,Photoshop 程序路径,"['string', 'null']",,,,,执行程序路径仅限 CLI 或本地受信设置。实验性 RAW 后端使用的 Windows Photoshop.exe 或 macOS Photoshop.app；仅在读取 RAW 时检查。
+HoshinoWeaver,calibration_stack,inputs,light_fnames,亮场文件 (Light),#/$defs/images,,,,,待叠加的拍摄原片
+HoshinoWeaver,calibration_stack,inputs,bias_fnames,偏置场文件 (Bias),#/$defs/images,,,,,用于减去传感器读出噪声。需多张，可选
+HoshinoWeaver,calibration_stack,inputs,dark_fnames,暗场文件 (Dark),#/$defs/images,,,,,用于减去暗电流和热噪声。需多张，可选
+HoshinoWeaver,calibration_stack,inputs,flat_fnames,平场文件 (Flat),#/$defs/images,,,,,用于校正暗角和镜头灰尘。需多张，可选
+HoshinoWeaver,calibration_stack,routes,bias_stacker,偏置场来源,string,"""none""","[""none"", ""master"", ""mean"", ""median""]",,,
+HoshinoWeaver,calibration_stack,routes,dark_stacker,暗场来源,string,"""none""","[""none"", ""master"", ""mean"", ""median""]",,,
+HoshinoWeaver,calibration_stack,routes,flat_stacker,平场来源,string,"""none""","[""none"", ""master"", ""mean"", ""median""]",,,
+HoshinoWeaver,calibration_stack,routes,main_stacker,叠加算法,string,"""mean""","[""mean"", ""median"", ""sigma_clip"", ""huber_mean""]",,,
+HoshinoWeaver,calibration_stack,configs,loader_type,,string,"""img_file_list""",,,,加载器类型：img_file_list / img_array，命令行只用前者
+HoshinoWeaver,calibration_stack,configs,loader_configs,,object,{},,,,加载器附加配置
+HoshinoWeaver,calibration_stack,configs,int_weight,整数累加,boolean,true,,,,使用整数累加器，更快且更省内存。推荐保持开启
+HoshinoWeaver,calibration_stack,configs,enable_exif,写入 EXIF,boolean,true,,,,在输出文件中保留拍摄参数。关闭后输出不含 EXIF 信息
+HoshinoWeaver,calibration_stack,configs,exif_reduce_type,,string,"""sum""",,,,EXIF 合并方式，只支持 sum（曝光时间累加）
+HoshinoWeaver,calibration_stack,configs,output_filename,,string,,,,,输出图像路径，扩展名决定格式
+HoshinoWeaver,calibration_stack,configs,output_dtype,输出数据类型,string,"""uint16""","[""uint8"", ""uint16"", ""uint32"", ""float32""]",,,输出位深（uint8 / uint16 / uint32 / float32，JPG 只能 uint8）
+HoshinoWeaver,calibration_stack,configs,jpg_quality,JPG 图像质量,integer,85,,1,100,JPG 质量，范围 1～100
+HoshinoWeaver,calibration_stack,configs,png_compressing,PNG 压缩级别,integer,7,,1,9,PNG 压缩级别，范围 1～9
+HoshinoWeaver,calibration_stack,configs,bias_master_path,Bias 主帧路径,"['string', 'null']",,,,,"启用条件 {""key"": ""bias_stacker"", ""eq"": ""master""}。选择已有主帧时，指定其文件路径"
+HoshinoWeaver,calibration_stack,configs,dark_master_path,Dark 主帧路径,"['string', 'null']",,,,,"启用条件 {""key"": ""dark_stacker"", ""eq"": ""master""}。选择已有主帧时，指定其文件路径"
+HoshinoWeaver,calibration_stack,configs,flat_master_path,Flat 主帧路径,"['string', 'null']",,,,,"启用条件 {""key"": ""flat_stacker"", ""eq"": ""master""}。选择已有主帧时，指定其文件路径"
+HoshinoWeaver,calibration_stack,configs,main_stacker.sigma_clip.rej_high,亮像素排异阈值 (σ),number,3.0,,0,5.0,须先选择相符路线。排除偏亮像素的激进程度。值越小排除越多。推荐 2.5–3.5
+HoshinoWeaver,calibration_stack,configs,main_stacker.sigma_clip.rej_low,暗像素排异阈值 (σ),number,3.0,,0,5.0,须先选择相符路线。排除偏暗像素的激进程度。值越小排除越多。推荐 2.5–3.5
+HoshinoWeaver,calibration_stack,configs,main_stacker.sigma_clip.max_iter,最大迭代次数,integer,5,,1,20,须先选择相符路线。迭代剔除的最大轮数。越多越精确但越慢，通常 3–5 次即可
+HoshinoWeaver,calibration_stack,configs,main_stacker.huber_mean.huber_c,Huber 常数 c,number,1.345,,0.1,5.0,须先选择相符路线。越小对异常像素抑制越强，越大越接近普通均值。推荐 1.0–2.0
+HoshinoWeaver,calibration_stack,configs,buffer_mode,中间帧缓冲模式,"['string', 'null']","""memory""","[""memory"", ""disk""]",,,memory=内存缓冲，disk=磁盘缓冲
+HoshinoWeaver,calibration_stack,configs,temp_path,临时文件目录,"['string', 'null']",,,,,磁盘缓冲的临时文件存放路径，留空使用系统默认 (tempfile.gettempdir())
+HoshinoWeaver,calibration_stack,configs,runtime_planner,自动规划分块大小,"['boolean', 'null']",true,,,,根据可用内存、输入尺寸、帧数和算法内存模型自动设置 chunk_rows
+HoshinoWeaver,calibration_stack,configs,ffmpeg_path,FFmpeg 可执行文件,"['string', 'null']",,,,,执行程序路径仅限 CLI 或本地受信设置。用于导出 MP4 视频。留空时自动查找 external/ffmpeg.exe 和 PATH
+HoshinoWeaver,calibration_stack,configs,photoshop_path,Photoshop 程序路径,"['string', 'null']",,,,,执行程序路径仅限 CLI 或本地受信设置。实验性 RAW 后端使用的 Windows Photoshop.exe 或 macOS Photoshop.app；仅在读取 RAW 时检查。
+HoshinoWeaver,norma_bundle_window,inputs,fnames,图像文件,#/$defs/images,,,,,同一相机拍摄的延时序列。Norma 联合求解全序列，再以各中心帧为参考执行滑窗对齐与叠加。
+HoshinoWeaver,norma_bundle_window,routes,window_stacker,星空叠加算法,string,"""mean""","[""mean"", ""max"", ""median"", ""sigma_clip""]",,,
+HoshinoWeaver,norma_bundle_window,routes,ground_window_stacker,地景叠加算法,string,"""mean""","[""mean"", ""max"", ""median"", ""sigma_clip""]",,,"启用条件 {""all"": [{""key"": ""enable_ground"", ""eq"": true}]}"
+HoshinoWeaver,norma_bundle_window,configs,star_detection_mode,星点检测策略,string,"""native_relaxed""","[""auto"", ""native_relaxed"", ""contour""]",,,星点检测策略：auto / native_relaxed / contour
+HoshinoWeaver,norma_bundle_window,configs,star_detection_recovery,自动恢复变形星点,boolean,true,,,,自动恢复变形星点
+HoshinoWeaver,norma_bundle_window,configs,wcs_mode,WCS 辅助对齐,string,"""off""","[""off"", ""header"", ""offline""]",,,WCS 只辅助识别和核对星点。每对图像仍需验证星点对应关系。几何求解、镜头模型和重采样沿用原流程。缺解或核验失败时回退常规匹配。离线求解需本机星表。
+HoshinoWeaver,norma_bundle_window,configs,wcs_stars_per_region,WCS 每区星点上限,integer,9,,2,18,"启用条件 {""key"": ""wcs_mode"", ""neq"": ""off""}。画面分 3×3 区，每区默认 9 颗，最多 18 颗。每帧最多 81 颗，可调至 162 颗。空缺不跨区补足。"
+HoshinoWeaver,norma_bundle_window,configs,wcs_timeout_s,单帧离线求解时限（秒）,integer,30,,1,300,"启用条件 {""key"": ""wcs_mode"", ""eq"": ""offline""}。达到时限时终止本地求解，退回普通星点匹配。"
+HoshinoWeaver,norma_bundle_window,configs,wcs_solve_frames,每组离线求解帧数上限,integer,0,,-1,256,"启用条件 {""key"": ""wcs_mode"", ""eq"": ""offline""}。0 自动选取最多 32 帧，1 至 256 指定上限，-1 尝试所有符合条件的缺解帧，可能非常耗时。已有解不占名额。"
+HoshinoWeaver,norma_bundle_window,configs,loader_type,,string,"""img_file_list""",,,,加载器类型：img_file_list / img_array，命令行只用前者
+HoshinoWeaver,norma_bundle_window,configs,loader_configs,,object,{},,,,加载器附加配置
+HoshinoWeaver,norma_bundle_window,configs,reference_frame_index,BA 参考帧序号,"['integer', 'null']",,,,,从 0 开始计数，仅定义全局 BA 坐标系；每张输出仍以其窗口中心帧为重映射参考。
+HoshinoWeaver,norma_bundle_window,configs,camera_setup_mode,焦距信息,string,"""auto""","[""auto"", ""manual""]",,,读取 EXIF 时，信息不完整则使用默认等效焦距；手动指定会覆盖 EXIF 焦距。
+HoshinoWeaver,norma_bundle_window,configs,lens_type,镜头类型,"['string', 'null']",,"[null, ""perspective"", ""fisheye""]",,,自动时从 EXIF 推断；EXIF 不完整时请明确选择标准镜头或鱼眼。
+HoshinoWeaver,norma_bundle_window,configs,distortion,,"['array', 'null']",,,,,手动畸变系数列表
+HoshinoWeaver,norma_bundle_window,configs,focal_length_mm,镜头焦距（mm）,"['number', 'null']",,,1,2000,"启用条件 {""all"": [{""key"": ""camera_setup_mode"", ""eq"": ""manual""}]}。手动指定模式下使用的实际焦距；该值会覆盖 EXIF 焦距。"
+HoshinoWeaver,norma_bundle_window,configs,crop_factor,传感器裁切系数,number,1.0,,0.5,4.0,"启用条件 {""all"": [{""key"": ""camera_setup_mode"", ""eq"": ""manual""}]}。全画幅为 1.0；等效焦距 = 实际焦距 × 裁切系数。"
+HoshinoWeaver,norma_bundle_window,configs,fallback_focal_equiv_mm,,number,20.0,,,,没有 EXIF 焦距时使用的 35mm 等效焦距
+HoshinoWeaver,norma_bundle_window,configs,optimize_focal,联合优化焦距,boolean,true,,,,使用全序列匹配共同优化共享焦距。
+HoshinoWeaver,norma_bundle_window,configs,optimize_distortion,联合优化畸变,boolean,true,,,,使用全序列匹配共同优化共享畸变；需要足够的边缘星点覆盖。
+HoshinoWeaver,norma_bundle_window,configs,optimize_principal_point,联合优化主点,"['boolean', 'null']",,,,,仅在主点存在明确系统偏差时启用，会提高可观测性要求。
+HoshinoWeaver,norma_bundle_window,configs,allow_large_principal_point_offset,中心偏移,boolean,false,,,,允许共享光心在每个图像轴上最多偏移 50%；关闭时默认限制为 5%。仅在已知裁切或明显偏心时开启。
+HoshinoWeaver,norma_bundle_window,configs,pair_offsets,,array,"[1, 2, 4]",,,,联合对齐时配对的帧间隔
+HoshinoWeaver,norma_bundle_window,configs,max_pairs_per_edge,,integer,128,,,,每对帧最多使用的星点对数
+HoshinoWeaver,norma_bundle_window,configs,edge_topology,建边拓扑,string,"""multiscale""","[""dense"", ""multiscale""]",,,稠密：为 pair_offsets 中每个间隔连接全部符合位置的帧对，边数随间隔数线性增长。多尺度：稀疏交错起点的多尺度拓扑，边数恒定在约 2 倍帧数附近，帧数较多时求解显著更快，但长距离约束更稀疏。
+HoshinoWeaver,norma_bundle_window,configs,max_pair_offset,,"['integer', 'null']",,,,,最大配对帧间隔
+HoshinoWeaver,norma_bundle_window,configs,max_nfev,,integer,2000,,,,优化器最大求值次数
+HoshinoWeaver,norma_bundle_window,configs,random_seed,,integer,0,,,,随机种子
+HoshinoWeaver,norma_bundle_window,configs,window_size,星空窗口大小,integer,5,,1,31,每张输出参与叠加的最大帧数，必须为正奇数；序列两端会自动缩小窗口。
+HoshinoWeaver,norma_bundle_window,configs,min_contributors,最少贡献帧数,integer,1,,1,31,统计包含中心主帧；有效对齐帧少于该值时跳过对应中心帧。设为 1 时，即使邻帧均对齐失败也会仅使用主帧。
+HoshinoWeaver,norma_bundle_window,configs,ground_window_size,地景窗口大小,integer,5,,1,31,"启用条件 {""all"": [{""key"": ""enable_ground"", ""eq"": true}]}。地景不做几何变换，以当前帧为中心使用独立的滑动窗口。"
+HoshinoWeaver,norma_bundle_window,configs,ground_min_contributors,,integer,1,,,,地景窗口最少贡献帧数
+HoshinoWeaver,norma_bundle_window,configs,remap_map_scale,Remap 映射分辨率,number,0.5,,0.1,1.0,较低值减少映射构建开销；1.0 使用完整分辨率。
+HoshinoWeaver,norma_bundle_window,configs,mask,天空蒙版,"['string', 'null']",,,,,白色使用天空对齐结果，黑色使用未变换的地景窗口结果。
+HoshinoWeaver,norma_bundle_window,configs,enable_ground,启用地景窗口,boolean,true,,,,
+HoshinoWeaver,norma_bundle_window,configs,enable_sequence_export,,boolean,true,,,,是否导出图片序列
+HoshinoWeaver,norma_bundle_window,configs,enable_video_export,,boolean,false,,,,是否导出视频
+HoshinoWeaver,norma_bundle_window,configs,video_output_filename,,"['string', 'null']",,,,,视频输出路径；开启视频导出时必填
+HoshinoWeaver,norma_bundle_window,configs,video_codec,编码方式,string,"""h264""","[""h264"", ""raw_rgb""]",,,
+HoshinoWeaver,norma_bundle_window,configs,ffmpeg_path,FFmpeg 可执行文件,"['string', 'null']",,,,,执行程序路径仅限 CLI 或本地受信设置。FFmpeg 程序路径
+HoshinoWeaver,norma_bundle_window,configs,video_fps,视频帧率,number,25.0,,0.1,240,
+HoshinoWeaver,norma_bundle_window,configs,video_width,目标宽度,integer,0,,0,32768,0 表示自动；同时指定宽高时按边界等比例缩放。H.264 按色度采样要求调整为偶数。
+HoshinoWeaver,norma_bundle_window,configs,video_height,目标高度,integer,0,,0,32768,0 表示自动；宽高均为 0 时使用原始尺寸。
+HoshinoWeaver,norma_bundle_window,configs,video_chroma,色度采样,string,"""420""","[""420"", ""422"", ""444""]",,,
+HoshinoWeaver,norma_bundle_window,configs,video_rate_control,质量控制,string,"""crf""","[""crf"", ""bitrate""]",,,
+HoshinoWeaver,norma_bundle_window,configs,video_crf,CRF,number,18.0,,0,51,"启用条件 {""key"": ""video_rate_control"", ""eq"": ""crf""}。数值越小质量越高；默认 18。"
+HoshinoWeaver,norma_bundle_window,configs,video_bitrate_kbps,码率（kbps）,integer,12000,,1,1000000,"启用条件 {""key"": ""video_rate_control"", ""eq"": ""bitrate""}"
+HoshinoWeaver,norma_bundle_window,configs,video_preset,编码速度,string,"""medium""","[""ultrafast"", ""superfast"", ""veryfast"", ""faster"", ""fast"", ""medium"", ""slow"", ""slower"", ""veryslow""]",,,
+HoshinoWeaver,norma_bundle_window,configs,video_color_range,数值范围,string,"""limited""","[""limited"", ""full""]",,,
+HoshinoWeaver,norma_bundle_window,configs,video_input_color,输入色彩,string,"""auto""","[""auto"", ""srgb"", ""linear_srgb"", ""bt709"", ""rawpy_prophoto""]",,,输入图像的色彩空间。如果图像缺少ICC或不使用色彩配置文件的色彩空间，须在此处指定输入色彩。输出固定为 Rec.709。
+HoshinoWeaver,norma_bundle_window,configs,output_dir,,"['string', 'null']",,,,,序列输出目录；开启序列导出时必填，目录不存在会自动创建
+HoshinoWeaver,norma_bundle_window,configs,output_template,,string,"""frame_{index:05d}.png""",,,,序列文件名模板，支持 {index}、{frame_index}；没有占位符就自动加序号
+HoshinoWeaver,norma_bundle_window,configs,output_dtype,输出数据类型,string,"""uint16""","[""uint8"", ""uint16"", ""uint32""]",,,输出位深（uint8 / uint16 / uint32 / float32，JPG 只能 uint8）
+HoshinoWeaver,norma_bundle_window,configs,jpg_quality,JPG 图像质量,integer,85,,1,100,JPG 质量，范围 1～100
+HoshinoWeaver,norma_bundle_window,configs,png_compressing,PNG 压缩级别,integer,7,,1,9,PNG 压缩级别，范围 1～9
+HoshinoWeaver,norma_bundle_window,configs,enable_star_shrink,缩星,boolean,false,,,,缩小星点，使轨迹更稀疏。
+HoshinoWeaver,norma_bundle_window,configs,star_shrink_mode,缩星力度,string,"""moderate""","[""light"", ""moderate"", ""strong"", ""aggressive"", ""removal""]",,,"启用条件 {""key"": ""enable_star_shrink"", ""eq"": true}"
+HoshinoWeaver,norma_bundle_window,configs,enable_frame_rotation_export_save,,boolean,false,,,,是否把逐帧旋转诊断写成 JSON
+HoshinoWeaver,norma_bundle_window,configs,frame_rotations_output_path,,"['string', 'null']",,,,,旋转诊断 JSON 的路径
+HoshinoWeaver,norma_bundle_window,configs,window_stacker.sigma_clip.rej_high,亮像素排异阈值（σ）,number,3.0,,0,5.0,须先选择相符路线。值越小，越积极排除偏亮异常值。
+HoshinoWeaver,norma_bundle_window,configs,window_stacker.sigma_clip.rej_low,暗像素排异阈值（σ）,number,3.0,,0,5.0,须先选择相符路线。值越小，越积极排除偏暗异常值。
+HoshinoWeaver,norma_bundle_window,configs,window_stacker.sigma_clip.max_iter,最大迭代次数,integer,5,,1,10,须先选择相符路线。异常值剔除的最大迭代轮数，通常 3–5 次即可。
+HoshinoWeaver,norma_bundle_window,configs,ground_window_stacker.sigma_clip.rej_high,亮像素排异阈值（σ）,number,3.0,,0,5.0,须先选择相符路线。值越小，越积极排除偏亮异常值。
+HoshinoWeaver,norma_bundle_window,configs,ground_window_stacker.sigma_clip.rej_low,暗像素排异阈值（σ）,number,3.0,,0,5.0,须先选择相符路线。值越小，越积极排除偏暗异常值。
+HoshinoWeaver,norma_bundle_window,configs,ground_window_stacker.sigma_clip.max_iter,最大迭代次数,integer,5,,1,10,须先选择相符路线。异常值剔除的最大迭代轮数，通常 3–5 次即可。
+HoshinoWeaver,norma_bundle_window,configs,buffer_mode,中间帧缓冲模式,"['string', 'null']","""memory""","[""memory"", ""disk""]",,,memory=内存缓冲，disk=磁盘缓冲
+HoshinoWeaver,norma_bundle_window,configs,temp_path,临时文件目录,"['string', 'null']",,,,,磁盘缓冲的临时文件存放路径，留空使用系统默认 (tempfile.gettempdir())
+HoshinoWeaver,norma_bundle_window,configs,runtime_planner,自动规划分块大小,"['boolean', 'null']",true,,,,根据可用内存、输入尺寸、帧数和算法内存模型自动设置 chunk_rows
+HoshinoWeaver,norma_bundle_window,configs,photoshop_path,Photoshop 程序路径,"['string', 'null']",,,,,执行程序路径仅限 CLI 或本地受信设置。实验性 RAW 后端使用的 Windows Photoshop.exe 或 macOS Photoshop.app；仅在读取 RAW 时检查。
+HoshinoWeaver,stack,inputs,fnames,图像文件,#/$defs/images,,,,,
+HoshinoWeaver,stack,routes,stacker,叠加算法,string,"""mean""","[""mean"", ""sigma_clip"", ""median"", ""huber_mean""]",,,
+HoshinoWeaver,stack,configs,raw_backend,RAW 解码方式,string,"""native""","[""native"", ""photoshop""]",,,仅影响 RAW；JPEG/TIFF/PNG 等仍使用内置读取器。
+HoshinoWeaver,stack,configs,photoshop_path,Photoshop 程序路径,"['string', 'null']",,,,,执行程序路径仅限 CLI 或本地受信设置。Photoshop 程序路径
+HoshinoWeaver,stack,configs,int_weight,整数权重,boolean,true,,,,用整数累加权重，精度更好也更快
+HoshinoWeaver,stack,configs,enable_exif,写入 EXIF,boolean,true,,,,在输出文件中保留拍摄参数。关闭后输出不含 EXIF 信息
+HoshinoWeaver,stack,configs,exif_reduce_type,,string,"""sum""",,,,EXIF 合并方式，只支持 sum（曝光时间累加）
+HoshinoWeaver,stack,configs,output_filename,,string,,,,,输出图像路径，扩展名决定格式
+HoshinoWeaver,stack,configs,output_dtype,输出数据类型,string,"""uint16""","[""uint8"", ""uint16"", ""uint32"", ""float32""]",,,输出位深（uint8 / uint16 / uint32 / float32，JPG 只能 uint8）
+HoshinoWeaver,stack,configs,jpg_quality,JPG 图像质量,integer,85,,1,100,JPG 质量，范围 1～100
+HoshinoWeaver,stack,configs,png_compressing,PNG 压缩级别,integer,7,,1,9,PNG 压缩级别，范围 1～9
+HoshinoWeaver,stack,configs,loader_type,,string,"""img_file_list""",,,,加载器类型：img_file_list / img_array，命令行只用前者
+HoshinoWeaver,stack,configs,loader_configs,,object,{},,,,加载器附加配置
+HoshinoWeaver,stack,configs,stacker.sigma_clip.rej_high,亮像素排异阈值 (σ),number,3.0,,0,5.0,须先选择相符路线。排除偏亮像素的激进程度。值越小排除越多。推荐 2.5–3.5
+HoshinoWeaver,stack,configs,stacker.sigma_clip.rej_low,暗像素排异阈值 (σ),number,3.0,,0,5.0,须先选择相符路线。排除偏暗像素的激进程度。值越小排除越多。推荐 2.5–3.5
+HoshinoWeaver,stack,configs,stacker.sigma_clip.max_iter,最大迭代次数,integer,5,,1,10,须先选择相符路线。迭代剔除的最大轮数。越多越精确但越慢，通常 3–5 次即可
+HoshinoWeaver,stack,configs,stacker.huber_mean.huber_c,Huber 常数 c,number,1.345,,0.1,5.0,须先选择相符路线。越小对异常像素抑制越强，越大越接近普通均值。推荐 1.0–2.0
+HoshinoWeaver,stack,configs,buffer_mode,中间帧缓冲模式,"['string', 'null']","""memory""","[""memory"", ""disk""]",,,memory=内存缓冲，disk=磁盘缓冲
+HoshinoWeaver,stack,configs,temp_path,临时文件目录,"['string', 'null']",,,,,磁盘缓冲的临时文件存放路径，留空使用系统默认 (tempfile.gettempdir())
+HoshinoWeaver,stack,configs,runtime_planner,自动规划分块大小,"['boolean', 'null']",true,,,,根据可用内存、输入尺寸、帧数和算法内存模型自动设置 chunk_rows
+HoshinoWeaver,stack,configs,ffmpeg_path,FFmpeg 可执行文件,"['string', 'null']",,,,,执行程序路径仅限 CLI 或本地受信设置。用于导出 MP4 视频。留空时自动查找 external/ffmpeg.exe 和 PATH
+HoshinoWeaver,startrail,inputs,fnames,图像文件,#/$defs/images,,,,,
+HoshinoWeaver,startrail,routes,mode,星轨模式,string,"""fifo""","[""fifo"", ""mix""]",,,
+HoshinoWeaver,startrail,configs,raw_backend,RAW 解码方式,string,"""native""","[""native"", ""photoshop""]",,,仅影响 RAW；JPEG/TIFF/PNG 等仍使用内置读取器。
+HoshinoWeaver,startrail,configs,photoshop_path,Photoshop 程序路径,"['string', 'null']",,,,,执行程序路径仅限 CLI 或本地受信设置。Photoshop 程序路径
+HoshinoWeaver,startrail,configs,fin,渐入,number,0,,0,1.0,轨迹起始处的淡入比例，0 表示不淡入。
+HoshinoWeaver,startrail,configs,fout,渐出,number,0,,0,1.0,轨迹末尾的淡出比例，0 表示不淡出。
+HoshinoWeaver,startrail,configs,enable_star_shrink,缩星,boolean,false,,,,缩小星点，使轨迹更稀疏。适用于星点密集的原始图像。
+HoshinoWeaver,startrail,configs,star_shrink_mode,缩星力度,string,"""moderate""","[""light"", ""moderate"", ""strong"", ""aggressive"", ""removal""]",,,"启用条件 {""key"": ""enable_star_shrink"", ""eq"": true}。力度越高星点越小。"
+HoshinoWeaver,startrail,configs,enable_satellite_clean,去卫星线,boolean,false,,,,去除卫星/飞机轨迹。
+HoshinoWeaver,startrail,configs,sat_window_size,去卫星窗口大小,integer,3,,3,9,"启用条件 {""key"": ""enable_satellite_clean"", ""eq"": true}。检测窗口帧数。越大去除越彻底，但可能会增大时间开销。推荐设置为 3。"
+HoshinoWeaver,startrail,configs,sat_camera_mode,焦距信息,string,"""exif""","[""exif"", ""manual""]",,,"启用条件 {""key"": ""enable_satellite_clean"", ""eq"": true}。选择从逐帧 EXIF 读取焦距，或手动指定整段序列使用的焦距。"
+HoshinoWeaver,startrail,configs,sat_focal_length_mm,镜头焦距（mm）,"['number', 'null']",,,0.1,2000,"启用条件 {""all"": [{""key"": ""enable_satellite_clean"", ""eq"": true}, {""key"": ""sat_camera_mode"", ""eq"": ""manual""}]}。手动模式下使用的实际焦距。"
+HoshinoWeaver,startrail,configs,sat_crop_factor,传感器裁切系数,number,1.0,,0.1,10.0,"启用条件 {""all"": [{""key"": ""enable_satellite_clean"", ""eq"": true}, {""key"": ""sat_camera_mode"", ""eq"": ""manual""}]}。全画幅为 1.0；实际焦距乘以该值作为 35mm 等效焦距。"
+HoshinoWeaver,startrail,configs,mask,天空区域遮罩,"['string', 'null']",,,,,"启用条件 {""key"": ""enable_satellite_clean"", ""eq"": true}。选择一张天空区域遮罩图像（白色=天空，黑色=地面）。该遮罩用于限定星点检测区域。"
+HoshinoWeaver,startrail,configs,int_weight,整数权重,boolean,true,,,,用整数累加权重，精度更好也更快
+HoshinoWeaver,startrail,configs,enable_exif,写入 EXIF,boolean,true,,,,在输出文件中保留拍摄参数。关闭后输出不含 EXIF 信息
+HoshinoWeaver,startrail,configs,exif_reduce_type,,string,"""sum""",,,,EXIF 合并方式，只支持 sum（曝光时间累加）
+HoshinoWeaver,startrail,configs,loader_type,,string,"""img_file_list""",,,,加载器类型：img_file_list / img_array，命令行只用前者
+HoshinoWeaver,startrail,configs,loader_configs,,object,{},,,,加载器附加配置
+HoshinoWeaver,startrail,configs,output_filename,,string,,,,,输出图像路径，扩展名决定格式
+HoshinoWeaver,startrail,configs,output_dtype,输出数据类型,string,"""uint16""","[""uint8"", ""uint16"", ""uint32"", ""float32""]",,,输出位深（uint8 / uint16 / uint32 / float32，JPG 只能 uint8）
+HoshinoWeaver,startrail,configs,jpg_quality,JPG 图像质量,integer,85,,1,100,JPG 质量，范围 1～100
+HoshinoWeaver,startrail,configs,png_compressing,PNG 压缩级别,integer,7,,1,9,PNG 压缩级别，范围 1～9
+HoshinoWeaver,startrail,configs,mode.mix.rej_high,亮像素排异阈值 (σ),number,3.0,,0,5.0,须先选择相符路线。估算背景时排除偏亮像素的激进程度。值越小排除越多。推荐 2.5–3.5
+HoshinoWeaver,startrail,configs,mode.mix.rej_low,暗像素排异阈值 (σ),number,3.0,,0,5.0,须先选择相符路线。估算背景时排除偏暗像素的激进程度。值越小排除越多。推荐 2.5–3.5
+HoshinoWeaver,startrail,configs,mode.mix.max_iter,最大迭代次数,integer,5,,1,20,须先选择相符路线。估算背景时迭代剔除的最大轮数。越多越精确但越慢，通常 3–5 次即可
+HoshinoWeaver,startrail,configs,mode.mix.buffer_mode,中间帧缓冲模式,string,"""memory""","[""memory"", ""disk""]",,,须先选择相符路线。中间帧缓冲：memory / disk
+HoshinoWeaver,startrail,configs,mode.mix.mask,天空区域遮罩,"['string', 'null']",,,,,须先选择相符路线。选择一张天空区域遮罩图像（白色=天空，黑色=地面）。启用该遮罩时，天空区域将使用星轨叠加结果，地面区域使用Sigma裁剪均值结果融合。
+HoshinoWeaver,startrail,configs,mode.mix.minus_only,还原均值亮度,boolean,true,,,,须先选择相符路线。开启后将背景降至均值水平，轨迹对比度更高，和平均值地景融合更好。关闭则仅消除不均匀
+HoshinoWeaver,startrail,configs,buffer_mode,中间帧缓冲模式,"['string', 'null']","""memory""","[""memory"", ""disk""]",,,memory=内存缓冲，disk=磁盘缓冲
+HoshinoWeaver,startrail,configs,temp_path,临时文件目录,"['string', 'null']",,,,,磁盘缓冲的临时文件存放路径，留空使用系统默认 (tempfile.gettempdir())
+HoshinoWeaver,startrail,configs,runtime_planner,自动规划分块大小,"['boolean', 'null']",true,,,,根据可用内存、输入尺寸、帧数和算法内存模型自动设置 chunk_rows
+HoshinoWeaver,startrail,configs,ffmpeg_path,FFmpeg 可执行文件,"['string', 'null']",,,,,执行程序路径仅限 CLI 或本地受信设置。用于导出 MP4 视频。留空时自动查找 external/ffmpeg.exe 和 PATH
+HoshinoWeaver,timelapse_startrail,inputs,fnames,图像文件,#/$defs/images,,,,,
+HoshinoWeaver,timelapse_startrail,routes,mode,延时模式,string,"""sliding_max""","[""sliding_max"", ""ema_decay"", ""weighted_max""]",,,
+HoshinoWeaver,timelapse_startrail,configs,raw_backend,RAW 解码方式,string,"""native""","[""native"", ""photoshop""]",,,仅影响 RAW；JPEG/TIFF/PNG 等仍使用内置读取器。
+HoshinoWeaver,timelapse_startrail,configs,photoshop_path,Photoshop 程序路径,"['string', 'null']",,,,,执行程序路径仅限 CLI 或本地受信设置。Photoshop 程序路径
+HoshinoWeaver,timelapse_startrail,configs,enable_star_shrink,缩星,boolean,false,,,,缩小星点，使轨迹更稀疏。
+HoshinoWeaver,timelapse_startrail,configs,star_shrink_mode,缩星力度,string,"""moderate""","[""light"", ""moderate"", ""strong"", ""aggressive"", ""removal""]",,,"启用条件 {""key"": ""enable_star_shrink"", ""eq"": true}"
+HoshinoWeaver,timelapse_startrail,configs,enable_satellite_clean,去卫星线,boolean,false,,,,去除卫星/飞机轨迹。
+HoshinoWeaver,timelapse_startrail,configs,sat_window_size,去卫星窗口大小,integer,3,,3,9,"启用条件 {""key"": ""enable_satellite_clean"", ""eq"": true}。检测窗口帧数。推荐 3。"
+HoshinoWeaver,timelapse_startrail,configs,sat_camera_mode,焦距信息,string,"""exif""","[""exif"", ""manual""]",,,"启用条件 {""key"": ""enable_satellite_clean"", ""eq"": true}。选择从逐帧 EXIF 读取焦距，或手动指定整段序列使用的焦距。"
+HoshinoWeaver,timelapse_startrail,configs,sat_focal_length_mm,镜头焦距（mm）,"['number', 'null']",,,0.1,2000,"启用条件 {""all"": [{""key"": ""enable_satellite_clean"", ""eq"": true}, {""key"": ""sat_camera_mode"", ""eq"": ""manual""}]}。手动模式下使用的实际焦距。"
+HoshinoWeaver,timelapse_startrail,configs,sat_crop_factor,传感器裁切系数,number,1.0,,0.1,10.0,"启用条件 {""all"": [{""key"": ""enable_satellite_clean"", ""eq"": true}, {""key"": ""sat_camera_mode"", ""eq"": ""manual""}]}。全画幅为 1.0；实际焦距乘以该值作为 35mm 等效焦距。"
+HoshinoWeaver,timelapse_startrail,configs,mask,天空区域遮罩,"['string', 'null']",,,,,"启用条件 {""key"": ""enable_satellite_clean"", ""eq"": true}。白色=天空，黑色=地面。限定星点检测区域。"
+HoshinoWeaver,timelapse_startrail,configs,loader_type,,string,"""img_file_list""",,,,加载器类型：img_file_list / img_array，命令行只用前者
+HoshinoWeaver,timelapse_startrail,configs,loader_configs,,object,{},,,,加载器附加配置
+HoshinoWeaver,timelapse_startrail,configs,enable_sequence_export,,boolean,true,,,,是否导出图片序列
+HoshinoWeaver,timelapse_startrail,configs,enable_video_export,,boolean,false,,,,是否导出视频
+HoshinoWeaver,timelapse_startrail,configs,video_output_filename,,"['string', 'null']",,,,,视频输出路径；开启视频导出时必填
+HoshinoWeaver,timelapse_startrail,configs,video_codec,编码方式,string,"""h264""","[""h264"", ""raw_rgb""]",,,
+HoshinoWeaver,timelapse_startrail,configs,ffmpeg_path,FFmpeg 可执行文件,"['string', 'null']",,,,,执行程序路径仅限 CLI 或本地受信设置。FFmpeg 程序路径
+HoshinoWeaver,timelapse_startrail,configs,video_fps,视频帧率,number,25.0,,0.1,240,
+HoshinoWeaver,timelapse_startrail,configs,video_width,目标宽度,integer,0,,0,32768,0 表示自动；同时指定宽高时按边界等比例缩放。H.264 按色度采样要求调整为偶数。
+HoshinoWeaver,timelapse_startrail,configs,video_height,目标高度,integer,0,,0,32768,0 表示自动；宽高均为 0 时使用原始尺寸。
+HoshinoWeaver,timelapse_startrail,configs,video_chroma,色度采样,string,"""420""","[""420"", ""422"", ""444""]",,,
+HoshinoWeaver,timelapse_startrail,configs,video_rate_control,质量控制,string,"""crf""","[""crf"", ""bitrate""]",,,
+HoshinoWeaver,timelapse_startrail,configs,video_crf,CRF,number,18.0,,0,51,"启用条件 {""key"": ""video_rate_control"", ""eq"": ""crf""}。数值越小质量越高；默认 18。"
+HoshinoWeaver,timelapse_startrail,configs,video_bitrate_kbps,码率（kbps）,integer,12000,,1,1000000,"启用条件 {""key"": ""video_rate_control"", ""eq"": ""bitrate""}"
+HoshinoWeaver,timelapse_startrail,configs,video_preset,编码速度,string,"""medium""","[""ultrafast"", ""superfast"", ""veryfast"", ""faster"", ""fast"", ""medium"", ""slow"", ""slower"", ""veryslow""]",,,
+HoshinoWeaver,timelapse_startrail,configs,video_color_range,数值范围,string,"""limited""","[""limited"", ""full""]",,,
+HoshinoWeaver,timelapse_startrail,configs,video_input_color,输入色彩,string,"""auto""","[""auto"", ""srgb"", ""linear_srgb"", ""bt709"", ""rawpy_prophoto""]",,,输入图像的色彩空间。如果图像缺少ICC或不使用色彩配置文件的色彩空间，须在此处指定输入色彩。输出固定为 Rec.709。
+HoshinoWeaver,timelapse_startrail,configs,output_dir,,"['string', 'null']",,,,,序列输出目录；开启序列导出时必填，目录不存在会自动创建
+HoshinoWeaver,timelapse_startrail,configs,output_template,,string,"""frame_{index:05d}.png""",,,,序列文件名模板，支持 {index}、{frame_index}；没有占位符就自动加序号
+HoshinoWeaver,timelapse_startrail,configs,output_dtype,输出数据类型,string,"""uint16""","[""uint8"", ""uint16"", ""uint32""]",,,输出位深（uint8 / uint16 / uint32 / float32，JPG 只能 uint8）
+HoshinoWeaver,timelapse_startrail,configs,jpg_quality,JPG 图像质量,integer,85,,1,100,JPG 质量，范围 1～100
+HoshinoWeaver,timelapse_startrail,configs,png_compressing,PNG 压缩级别,integer,7,,1,9,PNG 压缩级别，范围 1～9
+HoshinoWeaver,timelapse_startrail,configs,mode.sliding_max.window_size,窗口大小,integer,30,,1,300,须先选择相符路线。滑窗帧数。值越大轨迹越长。
+HoshinoWeaver,timelapse_startrail,configs,mode.sliding_max.buffer_mode,中间帧缓冲模式,string,"""memory""","[""memory"", ""disk""]",,,须先选择相符路线。中间帧缓冲：memory / disk
+HoshinoWeaver,timelapse_startrail,configs,mode.ema_decay.half_life,半衰期,integer,30,,1,300,须先选择相符路线。亮度衰减到一半所需的帧数。值越大轨迹越长。
+HoshinoWeaver,timelapse_startrail,configs,mode.weighted_max.window_size,窗口大小,integer,30,,1,300,须先选择相符路线。滑窗帧数。值越大轨迹越长。
+HoshinoWeaver,timelapse_startrail,configs,mode.weighted_max.fade_in,渐入,number,0.3,,0,1.0,须先选择相符路线。轨迹起始处的淡入比例，0 表示不淡入。
+HoshinoWeaver,timelapse_startrail,configs,mode.weighted_max.fade_out,渐出,number,0.3,,0,1.0,须先选择相符路线。轨迹末尾的淡出比例，0 表示不淡出。
+HoshinoWeaver,timelapse_startrail,configs,mode.weighted_max.buffer_mode,中间帧缓冲模式,string,"""memory""","[""memory"", ""disk""]",,,须先选择相符路线。中间帧缓冲：memory / disk
+HoshinoWeaver,timelapse_startrail,configs,buffer_mode,中间帧缓冲模式,"['string', 'null']","""memory""","[""memory"", ""disk""]",,,memory=内存缓冲，disk=磁盘缓冲
+HoshinoWeaver,timelapse_startrail,configs,temp_path,临时文件目录,"['string', 'null']",,,,,磁盘缓冲的临时文件存放路径，留空使用系统默认 (tempfile.gettempdir())
+HoshinoWeaver,timelapse_startrail,configs,runtime_planner,自动规划分块大小,"['boolean', 'null']",true,,,,根据可用内存、输入尺寸、帧数和算法内存模型自动设置 chunk_rows
+HoshinoWeaver,settings,全局设置,int_weight,整数权重,bool,true,,,,启用整数累加权重，改善精度且速度更快（全局覆盖管线默认值）
+HoshinoWeaver,settings,全局设置,star_detection_mode,星点检测策略,str,"""native_relaxed""","[""auto"", ""native_relaxed"", ""contour""]",,,自动模式在校验失败时回退；宽松模式运行更快，主要用于性能与质量诊断，可能影响检测结果；OpenCV 模式用于对照。
+HoshinoWeaver,settings,全局设置,star_detection_recovery,自动恢复变形星点,bool,true,,,,边角星点变形时，根据候选形态过滤比例自动恢复变形星点。
+HoshinoWeaver,settings,全局设置,buffer_mode,中间帧缓冲模式,str,"""memory""","[""memory"", ""disk""]",,,memory=内存缓冲，disk=磁盘缓冲
+HoshinoWeaver,settings,全局设置,auto_fallback,资源不足自动降级,bool,false,,,,预检发现资源不足时，自动降低缓冲策略并继续执行
+HoshinoWeaver,settings,全局设置,runtime_planner,自动规划分块大小,bool,true,,,,根据可用内存、输入尺寸、帧数和算法内存模型自动设置 chunk_rows
+HoshinoWeaver,settings,全局设置,temp_path,临时文件目录,str,,,,,磁盘缓冲的临时文件存放路径，留空使用系统默认 (tempfile.gettempdir())
+HoshinoWeaver,settings,全局设置,ffmpeg_path,FFmpeg 可执行文件,str,,,,,用于导出 MP4 视频。留空时自动查找 external/ffmpeg.exe 和 PATH
+HoshinoWeaver,settings,全局设置,photoshop_path,Photoshop 程序路径,str,,,,,实验性 RAW 后端使用的 Windows Photoshop.exe 或 macOS Photoshop.app；仅在读取 RAW 时检查。
+HoshinoWeaver,settings,全局设置,log_level,日志级别,str,"""DEBUG""","[""DEBUG"", ""INFO"", ""WARNING"", ""ERROR""]",,,控制台和文件日志的最低输出级别
+HoshinoWeaver,settings,全局设置,output_format,默认格式,str,"""TIFF""","[""JPG"", ""PNG"", ""TIFF""]",,,新建任务时输出面板的初始格式选择
+HoshinoWeaver,settings,全局设置,output_dtype,输出数据类型,str,"""uint16""","[""uint8"", ""uint16"", ""uint32""]",,,所有管线的默认输出位深
+HoshinoWeaver,settings,全局设置,jpg_quality,JPG 图像质量,int,85,,1,100,JPG 格式的默认图像质量（1–100）
+HoshinoWeaver,settings,全局设置,png_compressing,PNG 压缩级别,int,7,,1,9,PNG 格式的默认压缩级别（1–9）
+HoshinoWeaver,aligned_stack,configs,loader_configs.on_read_error,,"""string""",,"[""skip"", ""error""]",,,
+HoshinoWeaver,calibration_stack,configs,loader_configs.on_read_error,,"""string""",,"[""skip"", ""error""]",,,
+HoshinoWeaver,norma_bundle_window,configs,loader_configs.on_read_error,,"""string""",,"[""skip"", ""error""]",,,
+HoshinoWeaver,stack,configs,loader_configs.on_read_error,,"""string""",,"[""skip"", ""error""]",,,
+HoshinoWeaver,startrail,configs,loader_configs.on_read_error,,"""string""",,"[""skip"", ""error""]",,,
+HoshinoWeaver,timelapse_startrail,configs,loader_configs.on_read_error,,"""string""",,"[""skip"", ""error""]",,,
+HoshinoWeaver,edit_sky_mask,MCP,request.actions[].op,,,,"[""paint"", ""undo"", ""redo"", ""invert""]",,,
+HoshinoWeaver,edit_sky_mask,MCP,request.actions[].diameter,,,,,1,2048,仅 paint。每组动作最多 256 项，合计最多 8192 个点
+HoshinoWeaver,edit_sky_mask,MCP,request.actions[].points,,"""array""",,,,,仅 paint。每组动作最多 256 项，合计最多 8192 个点
+HoshinoWeaver,edit_sky_mask,MCP,request.actions[].value,,"""boolean""",,,,,仅 paint。每组动作最多 256 项，合计最多 8192 个点
+HoshinoWeaver,edit_sky_mask,MCP,request.source,,"""string""",,,,,省略 output 时仅核对统计
+HoshinoWeaver,edit_sky_mask,MCP,request.output,,"""string""",,,,,省略 output 时仅核对统计

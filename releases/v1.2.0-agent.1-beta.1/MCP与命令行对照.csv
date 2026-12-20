@@ -1,0 +1,19 @@
+﻿程序,可选 MCP 工具,原生命令行,参数对应关系,说明
+main,review_meteor_frames,python launcher.py meteor-frames,page → --request,直接输入 Argo frames JSON
+main,review_meteor_candidates,python launcher.py meteor-review,page → --request，margin → --margin,输入 Argo candidates 页，含可选 margin
+main,evaluate_meteors,python launcher.py meteor-evaluate,batch → --request,输入 batch 或 Argo evaluate 完整响应
+main,edit_sky_mask,python launcher.py mask-edit,request → --request,
+main,list_workflows,python launcher.py workflows,,--workflow-file 可重复
+main,get_workflow_schema,python launcher.py schema,workflow → <workflow>，routes → --route，include_advanced → --all,--route 名称=值 可重复。自定义流程额外指定 --workflow-file 和 --workflow-sha256
+main,list_settings,python launcher.py settings list,,--public。--allow-setting KEY 逐项授权
+main,check_inputs,python launcher.py check,inputs → --input，workflow → --workflow，deep → --deep,输入 JSON 的 inputs 对象，另可传 --workflow-file 和 --workflow-sha256
+main,plan_run,python launcher.py plan,request → --request，overwrite → --overwrite，mkdir → --mkdir，skip_unreadable → --skip-unreadable,--public --allow-root DIR。JSON 请求传 --request -
+main,start_run,python launcher.py run,request → --request，preflight → --preflight，overwrite → --overwrite，mkdir → --mkdir，skip_unreadable → --skip-unreadable，timeout_s → --timeout,--detach --public --allow-root DIR。JSON 请求传 --request -
+main,list_jobs,python launcher.py jobs list,limit → --limit,
+main,get_run_events,python launcher.py jobs events,job_id → <job_id>，cursor → --cursor，limit → --limit,
+main,get_run,python launcher.py jobs status,job_id → <job_id>，wait_s → --wait,
+main,cancel_run,python launcher.py jobs cancel,job_id → <job_id>,
+main,preview_image,python launcher.py preview,path → <image>，max_edge → --max-edge，crop → --crop，stretch → --stretch,"--inline。裁片 --crop X,Y,W,H。长边至多 2048"
+main,create_sky_mask,python launcher.py mask,image → <image>，output → --output，threshold → --threshold，invert → --invert,--inline 保留叠色。输出 PNG 仍需 --output
+main,diagnose,python launcher.py doctor,,
+main,set_setting,python launcher.py settings set,key → <key>，value → <value>，enabled → settings set / unset,--public --allow-setting KEY。enabled=false 改用 settings unset KEY

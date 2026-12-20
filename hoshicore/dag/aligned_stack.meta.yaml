@@ -34,7 +34,7 @@ routes:
 route_configs:
   align_mode:
     simple:
-      align_base: { type: str, default: null }
+      align_base: { type: str, required: true }
       align_method: { type: str, default: "homography" }
       camera_setup_mode: { type: str, default: "auto" }
       same_camera: { type: bool, default: true }

@@ -1,13 +1,17 @@
 import asyncio
+from pathlib import Path
 
 import numpy as np
 import pytest
 import tifffile
 
 import hoshicore.component.image_io as image_io
+import hoshicore.engine.wiring as wiring
 import hoshicore.ops.image_saver as image_saver
 from hoshicore.ops.image_saver import (
     BatchImageSaveOp, ImageSaveOp, _format_output_path)
+
+DAG_DIR = Path(wiring.__file__).resolve().parents[1] / "dag"
 
 
 async def _ready(value):
@@ -125,3 +129,68 @@ def test_batch_saver_propagates_save_failure(monkeypatch, tmp_path):
                 "output_dtype": None,
             },
         ))
+
+
+# ── 整条流程：输出参数生效，且在处理前检查 ──
+
+def _run_workflow(tmp_path, workflow, configs):
+    rng = np.random.default_rng(0)
+    frames = []
+    for index in range(2):
+        path = tmp_path / f"in_{index}.png"
+        assert image_io.cv2.imwrite(str(path), rng.integers(0, 64, (48, 64, 3), np.uint8))
+        frames.append(str(path))
+    return asyncio.run(wiring.run_from_yaml(
+        str(DAG_DIR / f"{workflow}.meta.yaml"), {"fnames": frames}, configs,
+        progress=False))
+
+
+@pytest.mark.parametrize("suffix, key, small, large", [
+    ("jpg", "jpg_quality", 10, 100), ("png", "png_compressing", 9, 1)])
+def test_timelapse_export_applies_encoder_settings(tmp_path, suffix, key, small, large):
+    sizes = []
+    for value in (small, large):
+        output = tmp_path / str(value)
+        _run_workflow(tmp_path, "timelapse_startrail", {
+            "output_dir": str(output), "output_dtype": "uint8",
+            "output_template": f"frame_{{index:05d}}.{suffix}", key: value})
+        sizes.append((output / f"frame_00000.{suffix}").stat().st_size)
+    assert sizes[0] < sizes[1]
+
+
+@pytest.fixture
+def no_processing(monkeypatch):
+    async def fail(*args, **kwargs):
+        raise AssertionError("invalid output must be rejected before processing")
+
+    monkeypatch.setattr(wiring, "run_dag", fail)
+
+
+@pytest.mark.parametrize("name, error", [
+    ("missing/out.tif", FileNotFoundError), ("out.webp", ValueError),
+    ("out", ValueError), ("folder.tif", IsADirectoryError)])
+def test_bad_output_path_is_rejected_before_processing(tmp_path, no_processing, name, error):
+    (tmp_path / "folder.tif").mkdir()
+    with pytest.raises(error):
+        _run_workflow(tmp_path, "stack", {"output_filename": str(tmp_path / name)})
+
+
+@pytest.mark.parametrize("template", [
+    "f_{i:03d}.jpg", "f_{index}_{x}.jpg", "f_{index:zz}.jpg", "f_{index.x}.jpg",
+    "f_{index}_{frame_index}.jpg", "f_{index:05d}.webp", None])
+def test_bad_template_is_rejected_before_processing(tmp_path, no_processing, template):
+    with pytest.raises(ValueError):
+        _run_workflow(tmp_path, "timelapse_startrail", {
+            "output_dir": str(tmp_path / "out"), "output_template": template})
+
+
+def test_valid_templates_and_windows_colon(monkeypatch):
+    check = image_saver.validate_output_template
+    assert check("frame_{index:05d}.png", has_frame_index=False) == "frame_00000.png"
+    assert check("a_{frame_index}.tif", has_frame_index=True) == "a_0.tif"
+    assert check("frame.JPG", has_frame_index=False) == "frame_0000.JPG"
+    monkeypatch.setattr(image_saver, "_ILLEGAL_CHARS", set('<>:"|?*'))
+    with pytest.raises(ValueError, match="系统禁止"):
+        check("12:30_{index}.png", has_frame_index=False)
+    with pytest.raises(ValueError, match="系统禁止"):
+        image_saver.validate_image_output("12:30.png")

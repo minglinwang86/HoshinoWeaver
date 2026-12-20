@@ -13,10 +13,10 @@ from .._custom_op._dispatch import fallback_preference
 from .._custom_op.backend_registry import BackendDecision, resolve_backend
 from .._custom_op.cuda_memory import cuda_chunk_memory_model
 from .._custom_op.cuda_memory import cuda_usable_memory_bytes
-from ..component.image_io import peek_shape
 from ..ops.base import BaseOp
 from .build import ValidatedDag
-from .preflight import PreflightReport, host_memory_budget_bytes
+from .preflight import (PreflightReport, host_memory_budget_bytes,
+                        peek_input_frames)
 from .registry import REGISTERED_OP
 
 DEFAULT_MIN_CHUNK_ROWS = 1
@@ -166,17 +166,11 @@ def _cached_cuda_probe() -> CudaProbe:
 
 
 def _peek_input_shape(global_inputs: dict[str, Any]) -> tuple[tuple[int, ...], int, int] | None:
-    fnames = global_inputs.get("fnames")
-    if not fnames or not isinstance(fnames, (list, tuple)):
-        return None
-    if len(fnames) == 0:
-        return None
     try:
-        shape, dtype_bytes = peek_shape(fnames[0])
+        return peek_input_frames(global_inputs)
     except (FileNotFoundError, ValueError, OSError) as exc:
         logger.warning(f"[RuntimePlan] cannot peek first frame: {exc}")
         return None
-    return tuple(shape), int(dtype_bytes), len(fnames)
 
 
 def _plan_chunk_rows(

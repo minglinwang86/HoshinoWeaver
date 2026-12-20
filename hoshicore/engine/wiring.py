@@ -20,6 +20,7 @@ DAG 实例化 + 布线层：将 ValidatedDag 转化为可运行的异步管线�
 import asyncio
 import os
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any, Awaitable, Optional, Sequence
 
@@ -29,7 +30,7 @@ from loguru import logger
 from ..component.progress import DummyTracker, ProgressTracker
 from ..component.queue import (BaseQueue, CancellationError, RichContextQueue,
                                StreamExhausted)
-from ..component.utils import time_cost_warpper
+from ..component.utils import time_cost_warpper, user_config_dir
 from ..ops.base import BaseOp
 from ..services import DEFAULT_SERVICES, ServiceRegistry, ServiceScope
 from ..services.registry import _drain_on_cancel
@@ -53,6 +54,8 @@ else:
     _HOSHICORE_ROOT = Path(__file__).resolve().parent.parent
 _BUILTIN_DAG_DIR = _HOSHICORE_ROOT / "dag"
 _DEFAULT_SETTINGS_PATH = _HOSHICORE_ROOT / "default_settings.yaml"
+# 程序目录只读时，全局设置面板改写此文件；其中的条目覆盖内置默认值。
+_USER_SETTINGS_PATH = user_config_dir() / "default_settings.yaml"
 
 # 默认搜索路径列表：op 字段以 .yaml 结尾时，按序搜索。
 # 用户可通过 set_dag_search_paths() 追加自定义目录。
@@ -71,13 +74,67 @@ def set_dag_search_paths(paths: list[Path]) -> None:
 
 
 def _read_raw_settings(path: Optional[Path] = None) -> dict[str, Any]:
-    """读取 default_settings.yaml，返回原始 dict（未过滤）。"""
-    p = path or _DEFAULT_SETTINGS_PATH
+    """读取全局设置，返回原始 dict（未过滤）。
+
+    不传 path 时读取内置 default_settings.yaml，并叠加用户目录中的同名文件。
+    """
+    if path is None:
+        return {**_read_raw_settings(_DEFAULT_SETTINGS_PATH),
+                **_read_raw_settings(_USER_SETTINGS_PATH)}
+    p = path
     if not p.exists():
         return {}
     with open(p, "r", encoding="utf-8") as f:
         raw = yaml.safe_load(f)
     return raw if isinstance(raw, dict) else {}
+
+
+def save_settings(updates: dict[str, Any], path: Optional[Path] = None) -> Path:
+    """把 {键: {enabled, value}} 合并写入设置文件，返回实际写入的路径。
+
+    不传 path 时写入引擎正在读取的文件：已有用户文件则写用户文件，否则写内置
+    文件，内置文件所在目录只读时改写用户文件。
+    """
+    if path is not None:
+        _write_settings(path, updates)
+        return path
+    if _USER_SETTINGS_PATH.exists():
+        _write_settings(_USER_SETTINGS_PATH, updates)
+        return _USER_SETTINGS_PATH
+    try:
+        _write_settings(_DEFAULT_SETTINGS_PATH, updates)
+        return _DEFAULT_SETTINGS_PATH
+    except OSError:
+        _USER_SETTINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
+        _write_settings(_USER_SETTINGS_PATH, updates)
+        return _USER_SETTINGS_PATH
+
+
+def _write_settings(path: Path, updates: dict[str, Any]) -> None:
+    """保留文件头部注释，先写临时文件再替换，避免中途出错损坏设置。"""
+    header_lines: list[str] = []
+    raw = path.read_text(encoding="utf-8") if path.exists() else ""
+    for line in raw.splitlines(keepends=True):
+        if not line.startswith("#") and line.strip():
+            break
+        header_lines.append(line)
+    existing = yaml.safe_load(raw) or {}
+    existing.update(updates)
+    handle, temporary = tempfile.mkstemp(
+        prefix=f".{path.name}-", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as f:
+            f.write("".join(header_lines))
+            f.write(yaml.dump(existing, allow_unicode=True,
+                              default_flow_style=False, sort_keys=False))
+        if path.exists():
+            os.chmod(temporary, path.stat().st_mode)
+        else:
+            os.chmod(temporary, 0o644)
+        os.replace(temporary, path)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
 
 
 def _load_default_settings(path: Optional[Path] = None) -> dict[str, Any]:
@@ -575,6 +632,33 @@ async def _run_dag(
     return results
 
 
+def compile_pipeline(
+    yaml_path: str,
+    global_configs: dict[str, Any],
+    route_choices: Optional[dict[str, str]] = None,
+    dag_search_paths: Optional[list[Path]] = None,
+) -> tuple[ValidatedDag, dict[str, Any]]:
+    """加载并编译流程，返回 (dag, 合并全部默认值后的配置)。不执行任何节点。"""
+    from .build import _load_yaml, validate_and_build_order
+    from .flatten import flatten_sub_dags
+    spec = _load_yaml(yaml_path)
+
+    # 合并全局默认设置（优先级：用户显式 > 全局默认 > YAML default > Op default）
+    defaults = _load_default_settings()
+    if defaults:
+        global_configs = {**defaults, **global_configs}
+
+    # Meta YAML 预处理：编译路由选择 + 节点开关
+    if route_choices is not None or _spec_needs_meta_resolve(spec):
+        from .meta import meta_resolve
+        spec = meta_resolve(spec, route_choices or {}, global_configs)
+
+    spec = flatten_sub_dags(spec, dag_search_paths=dag_search_paths)
+    dag = validate_and_build_order(spec)
+    # Preflight and runtime planning need the same YAML defaults as wiring.
+    return dag, _resolve_configs(dag.global_configs, global_configs)
+
+
 @time_cost_warpper
 async def run_from_yaml(
     yaml_path: str,
@@ -618,25 +702,9 @@ async def run_from_yaml(
                           或节点级 ``route`` 字段，传入路由选择进行编译期
                           拓扑决策。None 或 {} 表示使用各路由的默认值。
     """
-    from .build import _load_yaml, validate_and_build_order
-    from .flatten import flatten_sub_dags
     explicit_config_keys = set(global_configs)
-    spec = _load_yaml(yaml_path)
-
-    # 合并全局默认设置（优先级：用户显式 > 全局默认 > YAML default > Op default）
-    defaults = _load_default_settings()
-    if defaults:
-        global_configs = {**defaults, **global_configs}
-
-    # Meta YAML 预处理：编译路由选择 + 节点开关
-    if route_choices is not None or _spec_needs_meta_resolve(spec):
-        from .meta import meta_resolve
-        spec = meta_resolve(spec, route_choices or {}, global_configs)
-
-    spec = flatten_sub_dags(spec, dag_search_paths=dag_search_paths)
-    dag = validate_and_build_order(spec)
-    # Preflight and runtime planning need the same YAML defaults as wiring.
-    global_configs = _resolve_configs(dag.global_configs, global_configs)
+    dag, global_configs = compile_pipeline(
+        yaml_path, global_configs, route_choices, dag_search_paths)
 
     # Export dependencies are hard requirements, checked before expensive work.
     await asyncio.to_thread(_validate_export_setup, dag, global_configs,
@@ -665,6 +733,10 @@ async def run_from_yaml(
             elif action == "ignore":
                 for issue in result.issues:
                     logger.info(f"[Preflight] 用户忽略: {issue.message}")
+            elif action == "apply":
+                raise PreflightAbortError(
+                    "以下问题没有自动修复方案，请调整参数后重试："
+                    + "；".join(issue.message for issue in result.issues))
             else:  # "abort"
                 raise PreflightAbortError("用户中止预检，执行已取消。")
         else:
@@ -714,6 +786,9 @@ def _validate_export_setup(
 ) -> None:
     """Check required export settings and dependencies before processing frames."""
     from ..component.video_io import VideoExportOptions, probe_ffmpeg
+    from ..ops.image_saver import (BatchImageSaveOp, ImageSaveOp,
+                                   validate_image_output,
+                                   validate_output_template)
     from ..ops.video_saver import VideoSaveOp
     from .preflight import _resolve_node_configs
 
@@ -726,7 +801,20 @@ def _validate_export_setup(
     for name in dag.exec_order:
         node = dag.nodes[name]
         cls = registry.get(node["op"])
-        if cls is None or not issubclass(cls, VideoSaveOp):
+        if cls is None:
+            continue
+        if issubclass(cls, ImageSaveOp):
+            filename = _resolve_node_configs(node, configs, cls)["output_filename"]
+            if filename:
+                validate_image_output(filename)
+            continue
+        if issubclass(cls, BatchImageSaveOp):
+            validate_output_template(
+                _resolve_node_configs(node, configs, cls)["output_template"],
+                has_frame_index=node.get("inputs", {}).get("frame_indices")
+                not in (None, INACTIVE_MARKER))
+            continue
+        if not issubclass(cls, VideoSaveOp):
             continue
         options = VideoExportOptions.from_mapping(
             _resolve_node_configs(node, configs, cls))

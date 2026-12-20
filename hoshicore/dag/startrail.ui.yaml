@@ -1,3 +1,6 @@
+title: "星轨叠加"
+summary: "把固定机位连续拍摄的星空序列叠加成一张星轨图。"
+
 inputs:
   fnames:
     label: "图像文件"
@@ -31,17 +34,22 @@ configs:
       - { value: "photoshop", label: "Photoshop · Camera Raw（实验性）" }
   photoshop_path:
     hidden: true
+    description: "Photoshop 程序路径"
   fin:
     label: "渐入/渐出"
     description: "左端=轨迹起始淡入比例，右端=轨迹末尾淡出比例。"
     widget: range_slider
     bind: fout
+    api_label: "渐入"
+    api_description: "轨迹起始处的淡入比例，0 表示不淡入。"
     min: 0
     max: 1.0
     step: 0.05
     transform: { right: complement }
   fout:
     hidden: true
+    label: "渐出"
+    description: "轨迹末尾的淡出比例，0 表示不淡出。"
   enable_star_shrink:
     label: "缩星"
     description: "缩小星点，使轨迹更稀疏。适用于星点密集的原始图像。"
@@ -109,24 +117,32 @@ configs:
     visible_when: { key: "enable_satellite_clean", eq: true }
   int_weight:
     hidden: true
+    description: "用整数累加权重，精度更好也更快"
   enable_exif:
     label: "写入 EXIF"
     description: "在输出文件中保留拍摄参数。关闭后输出不含 EXIF 信息"
     widget: switch
   output_dtype:
     hidden: true
+    description: "输出位深（uint8 / uint16 / uint32 / float32，JPG 只能 uint8）"
   output_filename:
     hidden: true
+    description: "输出图像路径，扩展名决定格式"
   exif_reduce_type:
     hidden: true
+    description: "EXIF 合并方式，只支持 sum（曝光时间累加）"
   loader_type:
     hidden: true
+    description: "加载器类型：img_file_list / img_array，命令行只用前者"
   loader_configs:
     hidden: true
+    description: "加载器附加配置"
   jpg_quality:
     hidden: true
+    description: "JPG 质量，范围 1～100"
   png_compressing:
     hidden: true
+    description: "PNG 压缩级别，范围 1～9"
 
 route_configs:
   mix:
@@ -153,6 +169,7 @@ route_configs:
       step: 1
     buffer_mode:
       hidden: true
+      description: "中间帧缓冲：memory / disk"
     mask:
       label: "天空区域遮罩"
       description: "选择一张天空区域遮罩图像（白色=天空，黑色=地面）。启用该遮罩时，天空区域将使用星轨叠加结果，地面区域使用Sigma裁剪均值结果融合。"

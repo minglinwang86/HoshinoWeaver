@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QStyleOptionGroupBox,
 )
 
+from ui.UILibs import DoubleSlider
 from ui.output_panel import OutputPanel
 from ui.panel_builder import DynamicConfigPanel, PanelSchema
 from ui.widgets import ConfigSpec
@@ -83,6 +84,35 @@ async def test_hidden_configs_use_backend_defaults_like_cli(
         assert configs["star_detection_recovery"] is False
     assert {key: captured[0][key] for key in hidden_keys} == {
         key: captured[1][key] for key in hidden_keys}
+    panel.deleteLater()
+
+
+@pytest.mark.asyncio
+async def test_route_range_slider_reaches_the_operator(qt_app, tmp_path, monkeypatch):
+    import hoshicore.engine.wiring as wiring
+
+    pipeline = Path(__file__).resolve().parents[1] / "hoshicore/dag/timelapse_startrail.meta.yaml"
+    schema = PanelSchema.from_yaml(pipeline, pipeline.with_name("timelapse_startrail.ui.yaml"))
+    schema.routes["mode"].default = "weighted_max"
+    panel = DynamicConfigPanel()
+    panel.load_schema(schema)
+    slider = panel.findChild(DoubleSlider)
+    slider.left_value, slider.right_value = 2, 10  # of 20 steps: fade in 0.1, fade out 0.5
+    captured = {}
+
+    async def capture_run(dag, inputs, configs, *args, **kwargs):
+        captured.update(configs)
+        return {}
+
+    monkeypatch.setattr(wiring, "run_dag", capture_run)
+    frame = tmp_path / "frame.tif"
+    tifffile.imwrite(frame, np.zeros((10, 10, 3), dtype=np.uint16))
+    await wiring.run_from_yaml(
+        str(pipeline), {"fnames": [str(frame)]},
+        {**panel.collect_configs(), "output_dir": str(tmp_path)},
+        route_choices=panel.collect_route_choices(), progress=False)
+    assert captured["mode.weighted_max.fade_in"] == pytest.approx(0.1)
+    assert captured["mode.weighted_max.fade_out"] == pytest.approx(0.5)
     panel.deleteLater()
 
 

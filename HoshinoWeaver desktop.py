@@ -22,7 +22,9 @@ from qasync import QEventLoop
 
 from hoshicore.component.utils import DISPLAY_NAME, ORG_NAME, SOFTWARE_NAME, VERSION
 from hoshicore.component.utils import init_logger as _init_logger
+from hoshicore.component.utils import user_config_dir
 from hoshicore.component.runtime_diagnostics import log_runtime_components
+from hoshicore.engine.wiring import _load_default_settings
 from ui.output_panel import OutputPanel
 from ui.mask_editor import MaskEditorController
 from ui.preview_toolbar import PreviewToolbar
@@ -324,7 +326,7 @@ class HNW_window(QMainWindow, Ui_HNW):
             self._CONFIG['config_path'] = self._CONFIG['config_path_mac']
         else:
             self._CONFIG['OS'] = 'Others' 
-            self._CONFIG['config_path'] = ''
+            self._CONFIG['config_path'] = str(user_config_dir())
         # 读取配置信息
         self.read_config()
         # 更新配置信息 主要是将当前启动后获取到的新的配置信息写入配置文件
@@ -373,6 +375,16 @@ class HNW_window(QMainWindow, Ui_HNW):
     def closeEvent(self, event):
         if hasattr(self, 'mask_editor') and not self.mask_editor.close_for_parent():
             event.ignore()
+            return
+        if self._status == 'running':
+            # 先停止任务并等待后台线程收尾，start_task 结束后会再次关闭窗口
+            event.ignore()
+            if not self._close_after_task and self.slot_handler.confirm_stop_and_close():
+                self._close_after_task = True
+                if self._status == 'running':
+                    self.slot_handler.cancel_task()
+                else:
+                    QTimer.singleShot(0, self.close)
             return
         super().closeEvent(event)
 
@@ -463,6 +475,7 @@ class HNW_window(QMainWindow, Ui_HNW):
         # 任务运行状态(notStart/running/cancelled/successed/failed)和任务
         self._task = None
         self._status = 'notStart'
+        self._close_after_task = False
         self._status_n = {'status': '未就绪', 'tips': '请添加图像文件', 'tips_2': ''}
 
         self._workspace = workspace
@@ -617,7 +630,8 @@ if __name__ == '__main__':
         myappid = '.'.join(['org', ORG_NAME, SOFTWARE_NAME, VERSION.replace(".","_")])
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(myappid)
 
-    _init_logger(_logger, debug_mode=False, trace_mode=False, log_path=None, task="gui")
+    _init_logger(_logger, debug_mode=False, trace_mode=False, log_path=None, task="gui",
+                 level=_load_default_settings().get("log_level"))
     log_runtime_components(_logger)
 
     app = QApplication(sys.argv)
